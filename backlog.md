@@ -85,7 +85,7 @@ av_payments_tz/
 - [x] Number Cards for permission-filtered pending, failed and unreconciled counts; display counts as numbers, amounts in correct currency.
 - [x] Dashboard Charts / Sources with defined date basis and aggregation (volumes and amounts by provider/status).
 - [x] Standard Dashboard and embedded Workspace visualization, with verified links and per-role access.
-- [ ] Verify each Desk artifact renders under the intended role on a Frappe v16 site.
+- [x] Verified Apps screen, Dock, Sidebar, Workspace, Number Cards, both charts and the Operations Dashboard in the browser as a payment administrator, operator and auditor.
 
 ## 5. Phase 2 - First provider: TCB CMS
 
@@ -133,7 +133,7 @@ av_payments_tz/
 | C1 | Shared core | Provider registry, global configuration, roles, secure credentials | Implemented |
 | C2 | Shared core | Canonical transaction/event/attempt model and adapter interface | Implemented |
 | C3 | Shared core | Routing, webhook security, retries, auditing, reconciliation | Implemented; bank ingress validation open |
-| C4 | Shared core | Admin navigation, Workspace, operational analytics and dashboard | Records imported and linked on a disposable site; rendered Desk review open |
+| C4 | Shared core | Admin navigation, Workspace, operational analytics and dashboard | Imported and verified in Desk under all three payment roles |
 | T1 | TCB CMS | Specification review, API matrix and field mappings | Documented; bank contract clarifications open |
 | T2 | TCB CMS | Credentials, transport, reference registration and cancellation | Implemented against v0.6 |
 | T3 | TCB CMS | Notification intake, reconciliation and exception management | Implemented against v0.6 |
@@ -156,6 +156,7 @@ Each implemented feature PR must state:
 
 - Contract tests cover the register, cancel, reconcile and notification payloads, TLS and hostname configuration, timeout classification, amount precision and state transitions.
 - On a disposable Frappe 16.62.0 / ERPNext 16.61.0 site, verified fresh install, migration, disable, company isolation, duplicate notification handling, deduplicated partial settlements, cancellation and uninstall. The bank responses in this test were simulated.
-- Verified database import and Dashboard/Workspace references for the Dock, Sidebar, Workspace, Number Cards, Dashboard Charts and Chart Sources. Rendered Desk and role-based browser verification remain open.
+- Verified role-based navigation and rendered Number Cards, charts and Dashboard in both Frappe chart modes on the disposable site. A real HTTP request with invalid callback credentials returned `401`.
+- The GitHub contract checks and the ERPNext install, migrate and uninstall job passed on the implementation commit. [CI results](https://github.com/Aakvatech-Limited/av_payments_tz/actions/runs/46711377150)
 - TCB CMS v0.6 supplies no sandbox URL or bank-side callback signing scheme. Bank-approved credentials and notification ingress, bank UAT, and accounting sign-off remain open. Global processing starts disabled.
 - Additional banks and MNOs require provider selection and approved contracts. The production branch will be initialized at the first approved release promotion.
