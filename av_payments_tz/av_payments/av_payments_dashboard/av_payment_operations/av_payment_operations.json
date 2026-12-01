@@ -1,0 +1,28 @@
+{
+  "doctype": "Dashboard",
+  "name": "AV Payment Operations",
+  "module": "AV Payments",
+  "dashboard_name": "AV Payment Operations",
+  "is_standard": 1,
+  "cards": [
+    {
+      "card": "AV Collections Pending"
+    },
+    {
+      "card": "AV Collections Failed or In Review"
+    },
+    {
+      "card": "AV Collections Unreconciled"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "AV Collections by Status",
+      "width": "Half"
+    },
+    {
+      "chart": "AV Collected TZS by Provider",
+      "width": "Half"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "doctype": "Dashboard Chart Source",
+  "name": "AV Collected TZS by Provider Source",
+  "module": "AV Payments",
+  "source_name": "AV Collected TZS by Provider Source",
+  "timeseries": 0
+}

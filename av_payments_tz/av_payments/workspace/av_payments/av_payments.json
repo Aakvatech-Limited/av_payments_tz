@@ -1,0 +1,117 @@
+{
+  "doctype": "Workspace",
+  "name": "AV Payments",
+  "module": "AV Payments",
+  "title": "AV Payments",
+  "label": "AV Payments",
+  "type": "Workspace",
+  "public": 1,
+  "standard": 1,
+  "roles": [
+    {
+      "role": "AV Payments Administrator"
+    },
+    {
+      "role": "AV Payments Operator"
+    },
+    {
+      "role": "AV Payments Auditor"
+    }
+  ],
+  "links": [
+    {
+      "type": "Card Break",
+      "label": "Operations",
+      "link_count": 2
+    },
+    {
+      "type": "Link",
+      "label": "Collections",
+      "link_type": "DocType",
+      "link_to": "AV Payment Transaction"
+    },
+    {
+      "type": "Link",
+      "label": "Reconciliation Runs",
+      "link_type": "DocType",
+      "link_to": "AV Payment Reconciliation Run"
+    },
+    {
+      "type": "Card Break",
+      "label": "Exceptions and Audit",
+      "link_count": 3
+    },
+    {
+      "type": "Link",
+      "label": "Settlements",
+      "link_type": "DocType",
+      "link_to": "AV Payment Reconciliation Item"
+    },
+    {
+      "type": "Link",
+      "label": "Notifications",
+      "link_type": "DocType",
+      "link_to": "AV Payment Event"
+    },
+    {
+      "type": "Link",
+      "label": "Request Audit",
+      "link_type": "DocType",
+      "link_to": "AV Payment Attempt"
+    },
+    {
+      "type": "Card Break",
+      "label": "Setup",
+      "link_count": 4
+    },
+    {
+      "type": "Link",
+      "label": "Payment Settings",
+      "link_type": "DocType",
+      "link_to": "AV Payments Settings"
+    },
+    {
+      "type": "Link",
+      "label": "Providers",
+      "link_type": "DocType",
+      "link_to": "AV Payment Provider"
+    },
+    {
+      "type": "Link",
+      "label": "Provider Configurations",
+      "link_type": "DocType",
+      "link_to": "AV Payment Provider Configuration"
+    },
+    {
+      "type": "Link",
+      "label": "Routing Rules",
+      "link_type": "DocType",
+      "link_to": "AV Payment Routing Rule"
+    }
+  ],
+  "content": "[{\"id\": \"avPay00000\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Pending\", \"col\": 4}}, {\"id\": \"avPay00001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Failed or In Review\", \"col\": 4}}, {\"id\": \"avPay00002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Unreconciled\", \"col\": 4}}, {\"id\": \"avPay00003\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collections by Status\", \"col\": 6}}, {\"id\": \"avPay00004\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collected TZS by Provider\", \"col\": 6}}, {\"id\": \"avPay00005\", \"type\": \"card\", \"data\": {\"card_name\": \"Operations\", \"col\": 4}}, {\"id\": \"avPay00006\", \"type\": \"card\", \"data\": {\"card_name\": \"Exceptions and Audit\", \"col\": 4}}, {\"id\": \"avPay00007\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4}}]",
+  "number_cards": [
+    {
+      "number_card_name": "AV Collections Pending",
+      "label": "AV Collections Pending"
+    },
+    {
+      "number_card_name": "AV Collections Failed or In Review",
+      "label": "AV Collections Failed or In Review"
+    },
+    {
+      "number_card_name": "AV Collections Unreconciled",
+      "label": "AV Collections Unreconciled"
+    }
+  ],
+  "charts": [
+    {
+      "chart_name": "AV Collections by Status",
+      "label": "AV Collections by Status"
+    },
+    {
+      "chart_name": "AV Collected TZS by Provider",
+      "label": "AV Collected TZS by Provider"
+    }
+  ]
+}

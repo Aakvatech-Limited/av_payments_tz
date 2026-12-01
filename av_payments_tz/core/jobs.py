@@ -1,0 +1,279 @@
+from datetime import timedelta
+
+import frappe
+from frappe.utils import getdate, now_datetime
+
+from av_payments_tz.core.api import has_payment_evidence, new_document
+from av_payments_tz.core.configuration import (
+    ATTEMPT,
+    CONFIG,
+    RUN,
+    TRANSACTION,
+    active_adapter,
+    settings_for_work,
+)
+from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, Collection, ProviderError, money
+from av_payments_tz.core.lifecycle import key, retry_delay, transition
+from av_payments_tz.core.reconciliation import import_settlements
+
+LEASE = timedelta(minutes=40)
+
+
+def dispatch():
+    try:
+        settings_for_work()
+    except ProviderError:
+        return
+    for doctype in (TRANSACTION, RUN):
+        now = now_datetime()
+        for status, date_field, threshold, method in (
+            ("Submitted", "submitted_at", now - LEASE, recover),
+            ("Queued", "next_attempt", now, process),
+        ):
+            names = frappe.get_all(
+                doctype,
+                filters={"status": status, date_field: ["<=", threshold]},
+                pluck="name",
+                limit=100,
+                order_by=f"{date_field} asc",
+            )
+            for name in names:
+                frappe.enqueue(
+                    method,
+                    doctype=doctype,
+                    name=name,
+                    queue="default",
+                    job_id=key(method.__name__, doctype, name),
+                    deduplicate=True,
+                )
+
+
+def process(doctype, name):
+    is_collection = doctype == TRANSACTION
+    doc = frappe.get_doc(doctype, name, for_update=True)
+    if doc.status != "Queued" or doc.next_attempt > now_datetime():
+        return
+    operation = doc.operation if is_collection else RECONCILE
+    if is_collection and operation == CREATE and doc.expires_on and getdate(doc.expires_on) < getdate():
+        transition(doc, "Expired")
+        doc.save(ignore_permissions=True)
+        return
+    if operation == CANCEL and has_payment_evidence(doc.name):
+        doc.last_error = "payment_evidence_before_cancellation"
+        transition(doc, "Review")
+        doc.save(ignore_permissions=True)
+        return
+    configuration = frappe.get_doc(CONFIG, doc.configuration)
+    try:
+        settings = settings_for_work()
+        adapter = active_adapter(configuration, operation, settings)
+    except ProviderError as error:
+        doc.last_error = error.code
+        doc.next_attempt = now_datetime() + timedelta(minutes=10)
+        doc.save(ignore_permissions=True)
+        return
+    if circuit_open(configuration.name, settings.circuit_threshold):
+        doc.last_error = "circuit_open"
+        doc.next_attempt = now_datetime() + timedelta(minutes=15)
+        doc.save(ignore_permissions=True)
+        return
+
+    attempts_field = "retry_count" if is_collection else "attempt_count"
+    attempt_no = (doc.get(attempts_field) or 0) + 1
+    doc.set(attempts_field, attempt_no)
+    if is_collection:
+        transition(doc, "Submitted")
+    else:
+        doc.status = "Submitted"
+    doc.submitted_at = now_datetime()
+    doc.save(ignore_permissions=True)
+    attempt = new_document(
+        ATTEMPT,
+        company=doc.company,
+        configuration=configuration.name,
+        trace_id=frappe.generate_hash(length=32),
+        operation=operation,
+        attempt_no=attempt_no,
+        transaction=name if is_collection else None,
+        reconciliation_run=None if is_collection else name,
+        outcome="In Flight",
+        request_summary=f"{operation} via registered provider",
+    )
+    attempt_id = attempt.name
+    # Persist the claim before calling the bank. A lost worker must never replay a bank-side mutation.
+    frappe.db.commit()
+    try:
+        result = perform(adapter, operation, doc)
+        error = None
+    except ProviderError as failure:
+        result, error = None, failure
+
+    doc = frappe.get_doc(doctype, name, for_update=True)
+    if doc.status != "Submitted" or doc.get(attempts_field) != attempt_no:
+        return
+
+    if not error and not is_collection:
+        frappe.db.savepoint("settlement_import")
+        try:
+            # Serialize profile imports, including overlapping date ranges.
+            frappe.get_doc(CONFIG, configuration.name, for_update=True)
+            doc.row_count, doc.exception_count = import_settlements(doc, configuration, adapter, result)
+        except ProviderError as failure:
+            frappe.db.rollback(save_point="settlement_import")
+            error = failure
+    if error:
+        failed(doc, operation, attempt_no, settings, error)
+    elif is_collection:
+        transition(doc, "Pending" if operation == CREATE else "Cancelled")
+        doc.last_error = None
+    else:
+        doc.status = "Completed"
+        doc.finished_at = now_datetime()
+        doc.last_error = None
+
+    doc.save(ignore_permissions=True)
+    finish_attempt(attempt_id, error)
+    if error and doc.status not in ("Queued", "Pending"):
+        alert(settings, doc, operation)
+
+
+def perform(adapter, operation, doc):
+    if operation == CREATE:
+        return adapter.initiate(
+            Collection(
+                doc.reference,
+                doc.related_reference,
+                doc.payer_name,
+                doc.mobile,
+                doc.description,
+                money(doc.amount),
+                doc.currency,
+                doc.payment_option,
+                getdate(doc.expires_on) if doc.expires_on else None,
+            )
+        )
+    if operation == CANCEL:
+        return adapter.cancel(doc.reference)
+    return adapter.reconcile(getdate(doc.from_date), getdate(doc.to_date))
+
+
+def failed(doc, operation, attempt_no, settings, error):
+    doc.last_error = error.code
+    if error.retryable and not error.uncertain and attempt_no < settings.max_attempts:
+        doc.status = "Queued"
+        doc.next_attempt = now_datetime() + timedelta(
+            seconds=retry_delay(attempt_no, settings.retry_base_seconds)
+        )
+    elif operation == RECONCILE:
+        doc.status = "Failed"
+        doc.finished_at = now_datetime()
+    elif error.uncertain or error.retryable:
+        transition(doc, "Review")
+        if error.retryable and not error.uncertain:
+            doc.last_error = "safe_retries_exhausted"
+    else:
+        transition(doc, "Pending" if operation == CANCEL else "Failed")
+
+
+def finish_attempt(name, error):
+    attempt = frappe.get_doc(ATTEMPT, name, for_update=True)
+    attempt.outcome = "Failed" if error else "Completed"
+    attempt.error_code = error.code if error else None
+    attempt.finished_at = now_datetime()
+    attempt.save(ignore_permissions=True)
+
+
+def circuit_open(configuration, threshold):
+    recent = frappe.get_all(
+        ATTEMPT,
+        filters={
+            "configuration": configuration,
+            "finished_at": [">=", now_datetime() - timedelta(minutes=15)],
+            "outcome": ["in", ["Completed", "Failed"]],
+        },
+        fields=["outcome", "error_code"],
+        order_by="finished_at desc, name desc",
+        limit=threshold,
+    )
+    return len(recent) == threshold and all(
+        row.outcome == "Failed"
+        and row.error_code
+        in {
+            "connect_timeout",
+            "transport_error",
+            "tcb_2",
+            "http_429",
+            "http_500",
+            "http_502",
+            "http_503",
+            "http_504",
+        }
+        for row in recent
+    )
+
+
+def recover(doctype, name):
+    doc = frappe.get_doc(doctype, name, for_update=True)
+    if doc.status != "Submitted" or doc.submitted_at > now_datetime() - LEASE:
+        return
+    settings = settings_for_work()
+    operation = doc.operation if doctype == TRANSACTION else RECONCILE
+    attempt_no = doc.retry_count if doctype == TRANSACTION else doc.attempt_count
+    error = ProviderError("worker_lost", retryable=operation == RECONCILE, uncertain=operation != RECONCILE)
+    failed(doc, operation, attempt_no, settings, error)
+    doc.save(ignore_permissions=True)
+    link_field = "transaction" if doctype == TRANSACTION else "reconciliation_run"
+    attempt = frappe.db.get_value(
+        ATTEMPT, {link_field: name, "outcome": "In Flight", "attempt_no": attempt_no}
+    )
+    if attempt:
+        finish_attempt(attempt, error)
+    if doc.status != "Queued":
+        alert(settings, doc, operation)
+
+
+def alert(settings, doc, operation):
+    if settings.alert_email:
+        frappe.sendmail(
+            recipients=[settings.alert_email],
+            subject="AV Payments operation requires review",
+            message=f"{operation} for record {doc.name} requires review. Open the Payments Workspace for details.",
+            delayed=True,
+        )
+
+
+def expire_and_redact():
+    try:
+        settings = settings_for_work()
+    except ProviderError:
+        return
+    for name in frappe.get_all(
+        TRANSACTION,
+        filters={
+            "status": "Pending",
+            "expires_on": ["<", getdate()],
+            "settled_amount": 0,
+        },
+        pluck="name",
+        limit=500,
+    ):
+        doc = frappe.get_doc(TRANSACTION, name, for_update=True)
+        if (
+            doc.status == "Pending"
+            and not doc.settled_amount
+            and doc.expires_on
+            and getdate(doc.expires_on) < getdate()
+        ):
+            transition(doc, "Expired")
+            doc.save(ignore_permissions=True)
+    threshold = now_datetime() - timedelta(days=settings.redact_after_days)
+    filters = {
+        "modified": ["<", threshold],
+        "mobile": ["is", "set"],
+        "status": ["in", ["Succeeded", "Expired", "Cancelled", "Failed"]],
+    }
+    for name in frappe.get_all(TRANSACTION, filters=filters, pluck="name", limit=500):
+        doc = frappe.get_doc(TRANSACTION, name, for_update=True)
+        if doc.status in ("Succeeded", "Expired", "Cancelled", "Failed") and doc.modified < threshold:
+            doc.payer_name = doc.mobile = doc.description = None
+            doc.save(ignore_permissions=True)

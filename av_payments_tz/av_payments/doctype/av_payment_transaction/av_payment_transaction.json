@@ -1,0 +1,317 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Transaction",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "collection_section",
+    "company",
+    "provider",
+    "configuration",
+    "reference",
+    "related_reference",
+    "collection_column",
+    "status",
+    "direction",
+    "purpose",
+    "currency",
+    "amount",
+    "settled_amount",
+    "reference_details_tab",
+    "payer_section",
+    "payer_name",
+    "mobile",
+    "description",
+    "payer_column",
+    "payment_option",
+    "expires_on",
+    "sales_invoice",
+    "processing_tab",
+    "queue_section",
+    "operation",
+    "request_key",
+    "provider_reference_key",
+    "request_fingerprint",
+    "retry_count",
+    "next_attempt",
+    "queue_column",
+    "submitted_at",
+    "completed_at",
+    "last_error",
+    "reconciliation_status",
+    "payment_entry"
+  ],
+  "fields": [
+    {
+      "fieldname": "collection_section",
+      "fieldtype": "Section Break",
+      "label": "Collection",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider",
+      "fieldtype": "Link",
+      "label": "Provider",
+      "options": "AV Payment Provider",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "fieldtype": "Link",
+      "label": "Configuration",
+      "options": "AV Payment Provider Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "reference",
+      "fieldtype": "Data",
+      "label": "Reference",
+      "reqd": 1,
+      "in_list_view": 1,
+      "search_index": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "related_reference",
+      "fieldtype": "Data",
+      "label": "Related Reference",
+      "read_only": 1
+    },
+    {
+      "fieldname": "collection_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "options": "Created\nQueued\nSubmitted\nPending\nReview\nSucceeded\nFailed\nExpired\nCancelled",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "direction",
+      "fieldtype": "Select",
+      "label": "Direction",
+      "options": "Inbound\nOutbound",
+      "reqd": 1,
+      "default": "Inbound",
+      "read_only": 1
+    },
+    {
+      "fieldname": "purpose",
+      "fieldtype": "Data",
+      "label": "Purpose",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Link",
+      "label": "Currency",
+      "options": "Currency",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "amount",
+      "fieldtype": "Currency",
+      "label": "Amount",
+      "options": "currency",
+      "precision": "2",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "settled_amount",
+      "fieldtype": "Currency",
+      "label": "Settled Amount",
+      "options": "currency",
+      "precision": "2",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reference_details_tab",
+      "fieldtype": "Tab Break",
+      "label": "Reference Details"
+    },
+    {
+      "fieldname": "payer_section",
+      "fieldtype": "Section Break",
+      "label": "Reference Instructions",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "payer_name",
+      "fieldtype": "Data",
+      "label": "Payer Name",
+      "read_only": 1
+    },
+    {
+      "fieldname": "mobile",
+      "fieldtype": "Data",
+      "label": "Mobile",
+      "read_only": 1
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "Small Text",
+      "label": "Description",
+      "read_only": 1
+    },
+    {
+      "fieldname": "payer_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "payment_option",
+      "fieldtype": "Select",
+      "label": "Payment Option",
+      "options": "Exact\nPartial",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "expires_on",
+      "fieldtype": "Date",
+      "label": "Expires On",
+      "read_only": 1
+    },
+    {
+      "fieldname": "sales_invoice",
+      "fieldtype": "Link",
+      "label": "Sales Invoice",
+      "options": "Sales Invoice",
+      "read_only": 1
+    },
+    {
+      "fieldname": "processing_tab",
+      "fieldtype": "Tab Break",
+      "label": "Processing"
+    },
+    {
+      "fieldname": "queue_section",
+      "fieldtype": "Section Break",
+      "label": "Processing",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "operation",
+      "fieldtype": "Select",
+      "label": "Operation",
+      "options": "Create Reference\nCancel Reference\nReconcile",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_key",
+      "fieldtype": "Data",
+      "label": "Request Key",
+      "unique": 1,
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "provider_reference_key",
+      "fieldtype": "Data",
+      "label": "Provider Reference Key",
+      "unique": 1,
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_fingerprint",
+      "fieldtype": "Data",
+      "label": "Request Fingerprint",
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "retry_count",
+      "fieldtype": "Int",
+      "label": "Retry Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "next_attempt",
+      "fieldtype": "Datetime",
+      "label": "Next Attempt",
+      "search_index": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "queue_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "submitted_at",
+      "fieldtype": "Datetime",
+      "label": "Submitted At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "completed_at",
+      "fieldtype": "Datetime",
+      "label": "Completed At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Data",
+      "label": "Last Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reconciliation_status",
+      "fieldtype": "Select",
+      "label": "Reconciliation Status",
+      "options": "Unreconciled\nReconciled",
+      "default": "Unreconciled",
+      "read_only": 1
+    },
+    {
+      "fieldname": "payment_entry",
+      "fieldtype": "Link",
+      "label": "Payment Entry",
+      "options": "Payment Entry",
+      "unique": 1,
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "autoname": "field:request_key",
+  "title_field": "reference"
+}

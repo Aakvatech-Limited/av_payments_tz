@@ -1,0 +1,14 @@
+{
+  "doctype": "Number Card",
+  "name": "AV Collections Pending",
+  "module": "AV Payments",
+  "label": "AV Collections Pending",
+  "type": "Document Type",
+  "document_type": "AV Payment Transaction",
+  "function": "Count",
+  "filters_json": "[[\"status\", \"in\", [\"Queued\", \"Submitted\", \"Pending\"]]]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "show_percentage_stats": 0
+}

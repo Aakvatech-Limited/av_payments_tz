@@ -1,0 +1,109 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payments Settings",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "controls_section",
+    "enabled",
+    "environment",
+    "allow_production",
+    "controls_column",
+    "max_attempts",
+    "retry_base_seconds",
+    "circuit_threshold",
+    "audit_section",
+    "redact_after_days",
+    "audit_column",
+    "alert_email"
+  ],
+  "fields": [
+    {
+      "fieldname": "controls_section",
+      "fieldtype": "Section Break",
+      "label": "Operating Controls",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enable Payment Operations",
+      "default": "0"
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Select",
+      "label": "Environment",
+      "options": "Sandbox\nProduction",
+      "default": "Sandbox",
+      "reqd": 1
+    },
+    {
+      "fieldname": "allow_production",
+      "fieldtype": "Check",
+      "label": "Allow Production",
+      "default": "0"
+    },
+    {
+      "fieldname": "controls_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "max_attempts",
+      "fieldtype": "Int",
+      "label": "Max Attempts",
+      "default": "4",
+      "reqd": 1
+    },
+    {
+      "fieldname": "retry_base_seconds",
+      "fieldtype": "Int",
+      "label": "Retry Base Seconds",
+      "default": "300",
+      "reqd": 1
+    },
+    {
+      "fieldname": "circuit_threshold",
+      "fieldtype": "Int",
+      "label": "Circuit Threshold",
+      "default": "5",
+      "reqd": 1
+    },
+    {
+      "fieldname": "audit_section",
+      "fieldtype": "Section Break",
+      "label": "Audit Retention",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "redact_after_days",
+      "fieldtype": "Int",
+      "label": "Redact After Days",
+      "default": "90",
+      "reqd": 1
+    },
+    {
+      "fieldname": "audit_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "alert_email",
+      "fieldtype": "Data",
+      "label": "Alert Email",
+      "description": "Optional email address for operational failures."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "write": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 1,
+  "issingle": 1
+}

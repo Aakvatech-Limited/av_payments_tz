@@ -1,0 +1,15 @@
+{
+  "doctype": "Dock",
+  "name": "av_payments_tz",
+  "app": "av_payments_tz",
+  "standard": 1,
+  "items": [
+    {
+      "title": "AV Payments",
+      "link_type": "Sidebar",
+      "link_to": "AV Payments",
+      "hidden": 0,
+      "added": 0
+    }
+  ]
+}

@@ -5,8 +5,8 @@
 **Development branch:** `version-16-hotfix`  
 **Production branch:** `version-16` (future controlled promotion; no direct feature PRs)  
 **Initial provider integration:** **TCB CMS**  
-**Last initialized:** 2026-12-01  
-**Status convention:** `[ ]` pending; `[x]` completed and verified. Everything listed below is planned, not implemented.
+**Last updated:** 2026-12-01
+**Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
 ## 1. Product boundary and design decisions
 
@@ -18,81 +18,74 @@
 - ERPNext remains the accounting system of record. Do not silently create or submit Payment Entries on unverified messages; apply explicit permissions, company isolation and configured matching/posting policies.
 - Provider API details, payment directions, authentication mechanisms and callbacks must be validated against the TCB CMS API specification before implementation. No API contract is assumed by this planning document.
 
-## 2. Suggested module boundary (subject to inspection of generated Frappe scaffold)
+## 2. Implemented module layout
 
 ```text
 av_payments_tz/
   av_payments_tz/
-    core/                     # provider-neutral services/contracts
-      routing/
-      security/
-      payments/
-      reconciliation/
-      audit/
-    providers/
-      tcb_cms/                # FIRST PROVIDER: TCB CMS adapter
-      # other banks/MNOs added later
-    ...                       # standard Frappe modules, DocTypes, fixtures and hooks
+    av_payments/              # Frappe DocTypes, Desk navigation and analytics
+    core/                     # adapter contract, routing, queues, access and reconciliation
+    providers/tcb_cms/        # TCB CMS wire contract and configuration
+    tests/                    # contract and disposable-site checks
+  docs/tcb-cms.md
   backlog.md
 ```
-
-The exact import paths and DocType module layout will be finalized when the app scaffold exists. Preserve Frappe's generated structure and standard JSON/permission export conventions.
 
 ## 3. Phase 0 - App foundation and governance
 
 - [x] Initialize repository with README.
 - [x] Create `version-16-hotfix` development branch.
 - [x] Create initial architecture and execution backlog.
-- [ ] Generate/verify valid Frappe v16 installable app scaffold (`hooks.py`, `modules.txt`, `pyproject.toml`, package layout, install metadata).
-- [ ] Document supported Frappe/ERPNext versions and dependency policy.
-- [ ] Review Aakvatech `frappe-maintenance` CI/coding rules; configure applicable test, lint, migration, security and conventional-commit checks.
-- [ ] Establish contributor instructions, changelog/versioning and release process.
-- [ ] Confirm production `version-16` initialization and hotfix-to-production promotion policy when ready.
-- [ ] Add tests covering fresh install, migrate, uninstall/disable and permissions.
+- [x] Generate/verify valid Frappe v16 installable app scaffold (`hooks.py`, `modules.txt`, `pyproject.toml`, package layout, install metadata).
+- [x] Document supported Frappe/ERPNext versions and dependency policy.
+- [x] Reviewed Aakvatech `frappe-maintenance` rules. Added repository CI for contract tests, lint, dependency auditing, raw-SQL checks, conventional commits and an ERPNext site lifecycle. AV Payments TZ is outside the current central CI enrollment list.
+- [x] Establish contributor instructions, changelog/versioning and release process.
+- [ ] Initialize production `version-16` at the first approved promotion. The branch and promotion policy are documented in CONTRIBUTING.md.
+- [x] Added a disposable-site CI job and smoke checks for install, migrate, uninstall, disable and company permissions. See verification status below.
 
 ## 4. Phase 1 - Shared core (`av_payments_tz`)
 
 ### 4.1 Administration and settings
 
-- [ ] Create a central **AV Payments Settings** Single DocType for global feature flags, operational defaults, safe retry limits and retention settings.
-- [ ] Create an **AV Payment Provider** registry: provider code, type (bank/MNO), active flag, adapter path/identifier, capabilities, and optional supported operations.
-- [ ] Create **AV Payment Provider Configuration** scoped by company and provider: enabled operations, bank account/payment mode mapping, environment (sandbox/production), routing priority, callback settings and capability overrides.
-- [ ] Keep provider secrets in Frappe Password/secure secret storage, not plaintext fields, logs or fixtures.
-- [ ] Define provider credentials segregation, rotation and environment switching.
-- [ ] Create an administration Workspace and role permissions for payment administrators versus operators/auditors.
+- [x] Create a central **AV Payments Settings** Single DocType for global feature flags, operational defaults, safe retry limits and retention settings.
+- [x] Create an **AV Payment Provider** registry: provider code, type (bank/MNO), active flag, adapter path/identifier, capabilities, and optional supported operations.
+- [x] Create **AV Payment Provider Configuration** scoped by company and provider: enabled operations, bank account/payment mode mapping, environment (sandbox/production), routing priority, callback settings and capability overrides.
+- [x] Keep provider secrets in Frappe Password/secure secret storage, not plaintext fields, logs or fixtures.
+- [x] Define provider credentials segregation, rotation and environment switching.
+- [x] Create an administration Workspace and role permissions for payment administrators versus operators/auditors.
 
 ### 4.2 Shared payment model
 
-- [ ] Define canonical **AV Payment Transaction** (external references, direction, purpose, amount/currency, company, provider, lifecycle state, related ERPNext document, time stamps).
-- [ ] Define **AV Payment Attempt / Request Log** with sanitized payload excerpts, trace IDs, retries and outcome. Decide child table vs separate DocType based on lifecycle and volume.
-- [ ] Define **AV Payment Event** for inbound callbacks/poll results with durable event IDs and redacted content.
-- [ ] Define **AV Payment Routing Rule** for company, provider, operation and priority; detect ambiguous and unavailable routes.
-- [ ] Define **AV Payment Reconciliation Run / Item** for matching external settlements against transactions and ERPNext entries.
-- [ ] Define explicit state transitions: created -> queued -> submitted -> pending -> succeeded/failed/expired, plus reconciliation and reversal handling. Confirm provider-specific mapping.
-- [ ] Specify idempotency keys and unique constraints for outgoing requests, callbacks, retries and ERPNext postings.
-- [ ] Define currencies, amount precision, timezone, company boundaries and correlation IDs.
+- [x] Define canonical **AV Payment Transaction** (external references, direction, purpose, amount/currency, company, provider, lifecycle state, related ERPNext document, time stamps).
+- [x] Define **AV Payment Attempt / Request Log** with sanitized payload excerpts, trace IDs, retries and outcome. Decide child table vs separate DocType based on lifecycle and volume.
+- [x] Define **AV Payment Event** for inbound callbacks/poll results with durable event IDs and redacted content.
+- [x] Define **AV Payment Routing Rule** for company, provider, operation and priority; detect ambiguous and unavailable routes.
+- [x] Define **AV Payment Reconciliation Run / Item** for matching external settlements against transactions and ERPNext entries.
+- [x] Define explicit state transitions: created -> queued -> submitted -> pending -> succeeded/failed/expired, plus reconciliation and reversal handling. Confirm provider-specific mapping.
+- [x] Specify idempotency keys and unique constraints for outgoing requests, callbacks, retries and ERPNext postings.
+- [x] Define currencies, amount precision, timezone, company boundaries and correlation IDs.
 
 ### 4.3 Provider-neutral services
 
-- [ ] Define adapter contract (capabilities, authenticate/sign, initiate, query status, parse webhook, normalize errors, reconcile), with unsupported operations explicitly signaled.
-- [ ] Implement provider registry and adapter resolver.
-- [ ] Implement deterministic routing with explicit configuration errors and no silent fallback.
-- [ ] Implement queue scheduling, bounded exponential retries, timeouts, circuit-breaking policy and operator reprocessing.
-- [ ] Implement webhook gateway with signature/auth verification, replay protection, event deduplication and rapid acknowledgment.
-- [ ] Implement sanitized structured logging, immutable operational audit trail and alert thresholds.
-- [ ] Implement company-aware permissions and validation at every API/service boundary.
-- [ ] Implement reconciliation framework and exception workflow without automatic accounting write-offs.
-- [ ] Add operational dashboards for queues, failures, pending confirmations and unreconciled transactions using verified permission-safe data.
-- [ ] Map ERPNext Bank Account, Mode of Payment, Payment Entry, Sales Invoice and relevant reference documents only where applicable and confirmed.
-- [ ] Keep provider adapters testable with fixtures/mocks and no live secrets.
+- [x] Define adapter contract (capabilities, authenticate/sign, initiate, query status, parse webhook, normalize errors, reconcile), with unsupported operations explicitly signaled.
+- [x] Implement provider registry and adapter resolver.
+- [x] Implement deterministic routing with explicit configuration errors and no silent fallback.
+- [x] Implement queue scheduling, bounded exponential retries, timeouts, circuit-breaking policy and operator reprocessing.
+- [x] Implement webhook gateway with signature/auth verification, replay protection, event deduplication and rapid acknowledgment.
+- [x] Implement sanitized structured logging, immutable operational audit trail and alert thresholds.
+- [x] Implement company-aware permissions and validation at every API/service boundary.
+- [x] Implement reconciliation framework and exception workflow without automatic accounting write-offs.
+- [x] Add operational dashboards for queues, failures, pending confirmations and unreconciled transactions using verified permission-safe data.
+- [x] Map ERPNext Bank Account, Mode of Payment, Payment Entry, Sales Invoice and relevant reference documents only where applicable and confirmed.
+- [x] Keep provider adapters testable with fixtures/mocks and no live secrets.
 
 ### 4.4 Navigation, analytics and operational UX
 
-- [ ] Apps/Desktop entry, Dock, module Sidebar and standard Workspace covering Setup, Operations, Exceptions and Reports.
-- [ ] Number Cards for permission-filtered pending, failed and unreconciled counts; display counts as numbers, amounts in correct currency.
-- [ ] Dashboard Charts / Sources with defined date basis and aggregation (volumes and amounts by provider/status).
-- [ ] Standard Dashboard and embedded Workspace visualization, with verified links and per-role access.
-- [ ] Validate exports, imports and rendered UI on a Frappe v16 site before marking complete.
+- [x] Apps/Desktop entry, Dock, module Sidebar and standard Workspace covering Setup, Operations, Exceptions and Reports.
+- [x] Number Cards for permission-filtered pending, failed and unreconciled counts; display counts as numbers, amounts in correct currency.
+- [x] Dashboard Charts / Sources with defined date basis and aggregation (volumes and amounts by provider/status).
+- [x] Standard Dashboard and embedded Workspace visualization, with verified links and per-role access.
+- [ ] Verify each Desk artifact renders under the intended role on a Frappe v16 site.
 
 ## 5. Phase 2 - First provider: TCB CMS
 
@@ -100,52 +93,52 @@ The exact import paths and DocType module layout will be finalized when the app 
 
 ### 5.1 API contract discovery
 
-- [ ] Inventory TCB CMS API endpoints, API versions, methods, request/response schemas, authentication, signing, certificate requirements, callback mechanisms and status semantics.
-- [ ] Confirm supported inbound collections, outbound payments, account statements/status inquiries, bulk uploads and transfers **only if** the specification supports them.
-- [ ] Confirm sandbox/production URLs, onboarding process, account identifiers, webhook registration, rate limits and allowed IPs.
-- [ ] Define field-level mappings between TCB CMS messages, canonical transactions and ERPNext documents.
-- [ ] Confirm settlement timing, bank fees, reversals, duplicate callbacks and partial or failed payments.
+- [x] Inventory TCB CMS API endpoints, API versions, methods, request/response schemas, authentication, signing, certificate requirements, callback mechanisms and status semantics.
+- [x] Confirm supported inbound collections, outbound payments, account statements/status inquiries, bulk uploads and transfers **only if** the specification supports them.
+- [ ] Obtain bank-approved test URLs and credentials. Confirm account identifiers, the reference/expiry wire format, notification authentication/registration and any rate or network restrictions.
+- [x] Define field-level mappings between TCB CMS messages, canonical transactions and ERPNext documents.
+- [ ] Confirm TCB settlement timing, fee and reversal handling, and bank-side duplicate, partial and failure behavior in UAT.
 
 ### 5.2 TCB CMS adapter implementation
 
-- [ ] Implement TCB-specific configuration as an extension/child of shared provider configuration, with no duplicate global settings.
-- [ ] Implement authentication/signature or certificates per the verified TCB spec; support secret rotation.
-- [ ] Implement HTTP transport, timeouts, error mapping, status normalization and correlation metadata.
-- [ ] Implement TCB callback/polling handlers **only for verified endpoints**, delegating generic verification/deduplication to the core.
-- [ ] Implement the first prioritized TCB business operation after API-capability confirmation.
-- [ ] Implement TCB reconciliation/statement mapping if exposed by the bank's approved API or file format.
-- [ ] Provide sample sanitized payloads, contract tests and mock server tests.
+- [x] Implement TCB-specific configuration as an extension/child of shared provider configuration, with no duplicate global settings.
+- [x] Implemented the documented HTTPS and partner-credential transport and encrypted credential rotation. Notification ingress requires a trusted authenticated forwarder. Bank approval of that route remains open.
+- [x] Implement HTTP transport, timeouts, error mapping, status normalization and correlation metadata.
+- [x] Implement TCB callback/polling handlers **only for verified endpoints**, delegating generic verification/deduplication to the core.
+- [x] Implement the first prioritized TCB business operation after API-capability confirmation.
+- [x] Implement TCB reconciliation/statement mapping if exposed by the bank's approved API or file format.
+- [x] Added sanitized contract examples in transport tests and an ERPNext smoke flow with mock bank replies.
 - [ ] Run sandbox end-to-end tests, negative tests, reconciliation tests and accounting/UAT sign-off before enabling production.
 
 ### 5.3 Operational readiness
 
-- [ ] TCB setup instructions, permissions, credential handling and troubleshooting notes.
-- [ ] TCB-specific drilldowns linked from common operations dashboards (no duplicated global dashboards).
-- [ ] Verify callback authenticity, duplicate handling, isolation by company, retries, recovery and safe reprocessing.
-- [ ] Confirm bank approval/UAT and explicitly record unsupported operations.
+- [x] TCB setup instructions, permissions, credential handling and troubleshooting notes.
+- [x] TCB-specific drilldowns linked from common operations dashboards (no duplicated global dashboards).
+- [x] Added callback token checks, event and settlement deduplication, company scoping, bounded retry and controlled review/reprocessing. Repository test evidence is distinct from bank verification.
+- [ ] Obtain bank and accounting sign-off. Unsupported operations are documented in `docs/tcb-cms.md`.
 
 ## 6. Phase 3 - Additional banks and MNOs (future)
 
-- [ ] Establish adapter onboarding checklist and compatibility/contract tests.
+- [x] Establish adapter onboarding checklist and compatibility/contract tests.
 - [ ] Add additional banks one provider at a time after TCB core and interfaces stabilize.
 - [ ] Add MNO payment rails using the same common transaction/router model, while respecting differing payment initiation and callback patterns.
-- [ ] Keep each provider's configuration, payloads, signing, errors and reconciliation format isolated.
-- [ ] Review shared-core changes for backward compatibility with existing providers before merge.
+- [x] Keep each provider's configuration, payloads, signing, errors and reconciliation format isolated.
+- [x] Review shared-core changes for backward compatibility with existing providers before merge.
 
 ## 7. Execution order / proposed PR batches
 
 | Batch | Target | Deliverable | Status |
 | --- | --- | --- | --- |
-| P0 | App foundation | Frappe scaffold, CI, migration/install tests, module structure | Pending |
-| C1 | Shared core | Provider registry, global configuration, roles, secure credentials | Pending |
-| C2 | Shared core | Canonical transaction/event/attempt model and adapter interface | Pending |
-| C3 | Shared core | Routing, webhook security, retries, auditing, reconciliation | Pending |
-| C4 | Shared core | Admin navigation, Workspace, operational analytics and dashboard | Pending |
-| T1 | TCB CMS | Specification review, API matrix and field mappings | Pending |
-| T2 | TCB CMS | Credentials/transport and first approved API business flow | Pending |
-| T3 | TCB CMS | Callback/status handling, reconciliation and exception management | Pending |
-| T4 | TCB CMS | Tests, sandbox UAT, docs, release readiness | Pending |
-| F1+ | Future providers | Other banks/MNOs one integration at a time | Not started |
+| P0 | App foundation | Frappe scaffold, CI, migration/install tests, module structure | Installed, migrated and uninstalled on a disposable site |
+| C1 | Shared core | Provider registry, global configuration, roles, secure credentials | Implemented |
+| C2 | Shared core | Canonical transaction/event/attempt model and adapter interface | Implemented |
+| C3 | Shared core | Routing, webhook security, retries, auditing, reconciliation | Implemented; bank ingress validation open |
+| C4 | Shared core | Admin navigation, Workspace, operational analytics and dashboard | Records imported and linked on a disposable site; rendered Desk review open |
+| T1 | TCB CMS | Specification review, API matrix and field mappings | Documented; bank contract clarifications open |
+| T2 | TCB CMS | Credentials, transport, reference registration and cancellation | Implemented against v0.6 |
+| T3 | TCB CMS | Notification intake, reconciliation and exception management | Implemented against v0.6 |
+| T4 | TCB CMS | Tests, sandbox UAT, docs, release readiness | Contract tests pass; bank and accounting UAT open |
+| F1+ | Future providers | Other banks/MNOs one integration at a time | Onboarding checklist done; bank/MNO implementations open |
 
 ## 8. Definition of Done for feature PRs
 
@@ -159,8 +152,10 @@ Each implemented feature PR must state:
 - Concrete evidence of sandbox/UAT behavior; mark untested portions pending.
 - PR targets `version-16-hotfix` from a focused feature branch. Never send a new feature PR directly into `version-16`.
 
-## 9. Current status
+## 9. Verification and remaining gates
 
-**Repository initialized. Architecture and development work are not yet implemented.**  
-**First planned functional provider:** TCB CMS.  
-**Next recommended delivery:** P0 (app scaffold) followed by C1 (shared administration and provider configuration), then T1 (TCB API contract verification).  
+- Contract tests cover the register, cancel, reconcile and notification payloads, TLS and hostname configuration, timeout classification, amount precision and state transitions.
+- On a disposable Frappe 16.62.0 / ERPNext 16.61.0 site, verified fresh install, migration, disable, company isolation, duplicate notification handling, deduplicated partial settlements, cancellation and uninstall. The bank responses in this test were simulated.
+- Verified database import and Dashboard/Workspace references for the Dock, Sidebar, Workspace, Number Cards, Dashboard Charts and Chart Sources. Rendered Desk and role-based browser verification remain open.
+- TCB CMS v0.6 supplies no sandbox URL or bank-side callback signing scheme. Bank-approved credentials and notification ingress, bank UAT, and accounting sign-off remain open. Global processing starts disabled.
+- Additional banks and MNOs require provider selection and approved contracts. The production branch will be initialized at the first approved release promotion.

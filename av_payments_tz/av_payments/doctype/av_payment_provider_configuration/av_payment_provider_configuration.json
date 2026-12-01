@@ -1,0 +1,202 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Provider Configuration",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "route_section",
+    "provider",
+    "company",
+    "environment",
+    "route_column",
+    "enabled",
+    "routing_priority",
+    "profile_key",
+    "enabled_operations",
+    "accounting_tab",
+    "mapping_section",
+    "bank_account",
+    "mode_of_payment",
+    "mapping_column",
+    "currency",
+    "notifications_tab",
+    "callback_section",
+    "receive_notifications",
+    "callback_token",
+    "callback_column",
+    "previous_callback_token",
+    "previous_token_valid_until",
+    "provider_settings_tab",
+    "tcb_section",
+    "tcb_cms_settings"
+  ],
+  "fields": [
+    {
+      "fieldname": "route_section",
+      "fieldtype": "Section Break",
+      "label": "Provider and Company",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "provider",
+      "fieldtype": "Link",
+      "label": "Provider",
+      "options": "AV Payment Provider",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Select",
+      "label": "Environment",
+      "options": "Sandbox\nProduction",
+      "reqd": 1,
+      "default": "Sandbox"
+    },
+    {
+      "fieldname": "route_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "0"
+    },
+    {
+      "fieldname": "routing_priority",
+      "fieldtype": "Int",
+      "label": "Routing Priority",
+      "reqd": 1,
+      "default": "100"
+    },
+    {
+      "fieldname": "profile_key",
+      "fieldtype": "Data",
+      "label": "Profile Key",
+      "unique": 1,
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "enabled_operations",
+      "fieldtype": "Small Text",
+      "label": "Enabled Operations",
+      "reqd": 1,
+      "default": "Create Reference\nCancel Reference\nReconcile",
+      "description": "One capability per line. Use the provider’s registered operation names."
+    },
+    {
+      "fieldname": "accounting_tab",
+      "fieldtype": "Tab Break",
+      "label": "Accounting"
+    },
+    {
+      "fieldname": "mapping_section",
+      "fieldtype": "Section Break",
+      "label": "ERPNext Accounting",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "options": "Bank Account",
+      "reqd": 1
+    },
+    {
+      "fieldname": "mode_of_payment",
+      "fieldtype": "Link",
+      "label": "Mode Of Payment",
+      "options": "Mode of Payment",
+      "reqd": 1
+    },
+    {
+      "fieldname": "mapping_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Link",
+      "label": "Currency",
+      "options": "Currency",
+      "reqd": 1,
+      "default": "TZS"
+    },
+    {
+      "fieldname": "notifications_tab",
+      "fieldtype": "Tab Break",
+      "label": "Notifications"
+    },
+    {
+      "fieldname": "callback_section",
+      "fieldtype": "Section Break",
+      "label": "Trusted Callback Forwarder",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "receive_notifications",
+      "fieldtype": "Check",
+      "label": "Receive Notifications"
+    },
+    {
+      "fieldname": "callback_token",
+      "fieldtype": "Password",
+      "label": "Callback Token"
+    },
+    {
+      "fieldname": "callback_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "previous_callback_token",
+      "fieldtype": "Password",
+      "label": "Previous Callback Token"
+    },
+    {
+      "fieldname": "previous_token_valid_until",
+      "fieldtype": "Datetime",
+      "label": "Previous Token Valid Until"
+    },
+    {
+      "fieldname": "provider_settings_tab",
+      "fieldtype": "Tab Break",
+      "label": "Provider Settings"
+    },
+    {
+      "fieldname": "tcb_section",
+      "fieldtype": "Section Break",
+      "label": "TCB CMS",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "tcb_cms_settings",
+      "fieldtype": "Table",
+      "label": "Tcb Cms Settings",
+      "options": "AV TCB CMS Settings"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "autoname": "hash"
+}

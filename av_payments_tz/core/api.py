@@ -1,0 +1,333 @@
+"""Desk operations. Background writes are restricted to authenticated service entry points."""
+
+import re
+from datetime import date
+
+import frappe
+from frappe.utils import getdate, now_datetime
+
+from av_payments_tz.core.access import ADMIN, OPERATOR, require_company, require_role
+from av_payments_tz.core.configuration import (
+    CONFIG,
+    EVENT,
+    ITEM,
+    RUN,
+    TRANSACTION,
+    active_adapter,
+    route,
+    settings_for_work,
+)
+from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, ProviderError, money
+from av_payments_tz.core.lifecycle import key, transition
+
+
+def new_document(doctype, **fields):
+    return frappe.get_doc({"doctype": doctype, **fields}).insert(ignore_permissions=True)
+
+
+def load_for_action(doctype, name, *, roles=(ADMIN, OPERATOR)):
+    require_role(*roles)
+    doc = frappe.get_doc(doctype, name, for_update=True)
+    doc.check_permission("read")
+    require_company(doc.company)
+    return doc
+
+
+def parse_date(value):
+    try:
+        return date.fromisoformat(value)
+    except ValueError, TypeError:
+        frappe.throw("Enter a date in YYYY-MM-DD format.")
+
+
+def checked_adapter(configuration, operation):
+    try:
+        return active_adapter(configuration, operation, settings_for_work())
+    except ProviderError as error:
+        frappe.throw(f"Payment operation is unavailable ({error.code}).")
+
+
+@frappe.whitelist(methods=["POST"])
+def request_collection(
+    company,
+    request_id,
+    amount,
+    payer_name,
+    mobile,
+    description,
+    payment_option="Exact",
+    sales_invoice=None,
+    related_reference=None,
+    expires_on=None,
+):
+    require_role(ADMIN, OPERATOR)
+    require_company(company)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", request_id or ""):
+        frappe.throw("A stable request ID with 16–80 letters, digits, underscores or hyphens is required.")
+    if not payer_name or len(payer_name) > 140 or not description or len(description) > 500:
+        frappe.throw("Payer name and a collection description are required.")
+    if not re.fullmatch(r"[0-9]{9,15}", mobile or ""):
+        frappe.throw("Enter a mobile number with 9–15 digits.")
+    if payment_option not in ("Exact", "Partial"):
+        frappe.throw("Select Exact or Partial payment.")
+    try:
+        amount = money(amount)
+    except ValueError as error:
+        frappe.throw(str(error))
+    expires_on = parse_date(expires_on) if expires_on else None
+    request_key = key(company, CREATE, request_id)
+    fingerprint = key(
+        amount, payer_name, mobile, description, payment_option, sales_invoice, related_reference, expires_on
+    )
+    existing = frappe.db.exists(TRANSACTION, request_key)
+    if existing:
+        return existing_request(existing, fingerprint)
+    if expires_on and expires_on < getdate():
+        frappe.throw("The expiry date must be today or later.")
+    try:
+        configuration, adapter = route(company, CREATE)
+    except ProviderError as error:
+        frappe.throw(f"Unable to route this collection ({error.code}).")
+    if sales_invoice:
+        invoice = frappe.get_doc("Sales Invoice", sales_invoice, for_update=True)
+        invoice.check_permission("read")
+        if (
+            invoice.company != company
+            or invoice.currency != configuration.currency
+            or invoice.docstatus != 1
+            or invoice.is_return
+            or amount > money(invoice.outstanding_amount, positive=False)
+        ):
+            frappe.throw("The collection must match a submitted invoice and its outstanding amount.")
+        active = frappe.db.get_value(
+            TRANSACTION,
+            {
+                "sales_invoice": sales_invoice,
+                "status": ["in", ["Queued", "Submitted", "Pending", "Review"]],
+            },
+            for_update=True,
+        )
+        if active:
+            if frappe.db.get_value(TRANSACTION, request_key, for_update=True):
+                return existing_request(request_key, fingerprint)
+            frappe.throw("This invoice already has an active collection.")
+    if related_reference:
+        related = frappe.db.get_value(
+            TRANSACTION,
+            {
+                "configuration": configuration.name,
+                "reference": related_reference,
+            },
+        )
+        if not related:
+            frappe.throw("The related reference must belong to the same provider configuration.")
+        frappe.get_doc(TRANSACTION, related).check_permission("read")
+    reference = adapter.new_reference(request_key)
+    frappe.db.savepoint("payment_request")
+    try:
+        doc = new_document(
+            TRANSACTION,
+            name=request_key,
+            request_key=request_key,
+            request_fingerprint=fingerprint,
+            company=company,
+            provider=configuration.provider,
+            configuration=configuration.name,
+            reference=reference,
+            related_reference=related_reference,
+            provider_reference_key=key(configuration.name, reference),
+            direction="Inbound",
+            status="Queued",
+            purpose="Sales Invoice" if sales_invoice else "Collection",
+            amount=str(amount),
+            currency=configuration.currency,
+            settled_amount="0",
+            payer_name=payer_name,
+            mobile=mobile,
+            description=description,
+            sales_invoice=sales_invoice,
+            payment_option=payment_option,
+            expires_on=expires_on,
+            operation=CREATE,
+            next_attempt=now_datetime(),
+            reconciliation_status="Unreconciled",
+        )
+    except frappe.DuplicateEntryError, frappe.UniqueValidationError:
+        frappe.db.rollback(save_point="payment_request")
+        if frappe.db.get_value(TRANSACTION, request_key, for_update=True):
+            return existing_request(request_key, fingerprint)
+        raise
+    return {"name": doc.name, "reference": doc.reference, "status": doc.status}
+
+
+def existing_request(name, fingerprint):
+    doc = frappe.get_doc(TRANSACTION, name, for_update=True)
+    doc.check_permission("read")
+    if doc.request_fingerprint != fingerprint:
+        frappe.throw("The request ID was already used with different collection details.")
+    return {"name": doc.name, "reference": doc.reference, "status": doc.status}
+
+
+def has_payment_evidence(name):
+    return any(
+        frappe.db.get_value(doctype, {"transaction": name}, for_update=True) for doctype in (EVENT, ITEM)
+    )
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_reference(name):
+    doc = load_for_action(TRANSACTION, name)
+    if doc.operation == CANCEL and doc.status in ("Queued", "Submitted", "Cancelled"):
+        return doc.status
+    if doc.status != "Pending" or doc.settled_amount or has_payment_evidence(doc.name):
+        frappe.throw("Cancellation requires a pending reference with no payment evidence.")
+    checked_adapter(frappe.get_doc(CONFIG, doc.configuration), CANCEL)
+    transition(doc, "Queued")
+    doc.operation = CANCEL
+    doc.retry_count = 0
+    doc.next_attempt = now_datetime()
+    doc.last_error = None
+    doc.save(ignore_permissions=True)
+    return doc.status
+
+
+@frappe.whitelist(methods=["POST"])
+def start_reconciliation(configuration, from_date, to_date):
+    cfg = load_for_action(CONFIG, configuration, roles=(ADMIN,))
+    checked_adapter(cfg, RECONCILE)
+    start, end = parse_date(from_date), parse_date(to_date)
+    if not 0 <= (end - start).days < 31:
+        frappe.throw("Select a reconciliation period of 1–31 days.")
+    run = frappe.db.get_value(
+        RUN,
+        {
+            "configuration": cfg.name,
+            "from_date": start,
+            "to_date": end,
+            "status": ["in", ["Queued", "Submitted"]],
+        },
+        for_update=True,
+    )
+    if run:
+        return run
+    doc = new_document(
+        RUN,
+        company=cfg.company,
+        configuration=cfg.name,
+        from_date=start,
+        to_date=end,
+        status="Queued",
+        next_attempt=now_datetime(),
+    )
+    return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def reprocess_reference(name):
+    doc = load_for_action(TRANSACTION, name, roles=(ADMIN,))
+    if doc.status != "Review" or doc.last_error != "safe_retries_exhausted":
+        frappe.throw(
+            "Only exhausted safe retries can be reprocessed. Resolve indeterminate bank results with TCB."
+        )
+    if doc.settled_amount or has_payment_evidence(doc.name):
+        frappe.throw("Reconcile existing payment evidence before reprocessing this reference.")
+    checked_adapter(frappe.get_doc(CONFIG, doc.configuration), doc.operation)
+    transition(doc, "Queued")
+    doc.retry_count = 0
+    doc.last_error = None
+    doc.next_attempt = now_datetime()
+    doc.save(ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def link_payment_entry(name, payment_entry):
+    require_role(ADMIN, OPERATOR)
+    entry = frappe.get_doc("Payment Entry", payment_entry, for_update=True)
+    entry.check_permission("read")
+    entry.check_permission("write")
+    doc = load_for_action(TRANSACTION, name)
+    if doc.payment_entry == payment_entry:
+        return doc.payment_entry
+    if doc.payment_entry or doc.status != "Succeeded" or doc.reconciliation_status != "Reconciled":
+        frappe.throw("Only a reconciled collection without a linked Payment Entry can be posted manually.")
+    if frappe.db.exists(
+        ITEM,
+        {
+            "transaction": doc.name,
+            "outcome": ["!=", "Matched"],
+            "reviewed_at": ["is", "not set"],
+        },
+    ):
+        frappe.throw("Resolve settlement exceptions before linking an entry.")
+    if frappe.db.exists(TRANSACTION, {"payment_entry": entry.name}):
+        frappe.throw("This Payment Entry is already linked to a collection.")
+    cfg = frappe.get_doc(CONFIG, doc.configuration)
+    bank_ledger = frappe.db.get_value("Bank Account", cfg.bank_account, "account")
+    if (
+        entry.docstatus != 1
+        or entry.company != doc.company
+        or entry.payment_type != "Receive"
+        or entry.paid_to != bank_ledger
+        or entry.mode_of_payment != cfg.mode_of_payment
+        or entry.paid_to_account_currency != doc.currency
+        or money(entry.received_amount) != money(doc.settled_amount)
+    ):
+        frappe.throw(
+            "The submitted receipt must match the collection company, bank account, mode, currency and amount."
+        )
+    if doc.sales_invoice and (
+        len(entry.references) != 1
+        or entry.references[0].reference_doctype != "Sales Invoice"
+        or entry.references[0].reference_name != doc.sales_invoice
+        or money(entry.references[0].allocated_amount) != money(doc.settled_amount)
+    ):
+        frappe.throw(
+            "The Payment Entry must allocate the full collection to its single linked Sales Invoice."
+        )
+    doc.payment_entry = entry.name
+    doc.save(ignore_permissions=True)
+    return entry.name
+
+
+@frappe.whitelist(methods=["POST"])
+def resolve_settlement_exception(name, resolution):
+    item = load_for_action(ITEM, name, roles=(ADMIN,))
+    if item.outcome == "Matched" or item.reviewed_at:
+        frappe.throw("Only open settlement exceptions can be resolved.")
+    if not resolution or not 10 <= len(resolution.strip()) <= 500:
+        frappe.throw("Describe the verified disposition in 10–500 characters.")
+    item.resolution = resolution.strip()
+    item.reviewed_at = now_datetime()
+    item.reviewed_by = frappe.session.user
+    item.save(ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def record_bank_reference_outcome(name, bank_outcome, evidence):
+    """Resolve uncertain mutations only after an operator obtains a response from the bank."""
+    from av_payments_tz.core.configuration import ATTEMPT
+
+    doc = load_for_action(TRANSACTION, name, roles=(ADMIN,))
+    if doc.status != "Review" or doc.last_error in ("settlement_amount_mismatch", "safe_retries_exhausted"):
+        frappe.throw("This collection does not have an indeterminate bank reference result.")
+    if bank_outcome not in ("Pending", "Cancelled", "Failed"):
+        frappe.throw("Select the outcome confirmed by the bank.")
+    if not evidence or not 10 <= len(evidence.strip()) <= 500:
+        frappe.throw("Enter a bank ticket or other verification evidence in 10–500 characters.")
+    if bank_outcome != "Pending" and (doc.settled_amount or has_payment_evidence(doc.name)):
+        frappe.throw("Resolve the payment evidence before closing the collection.")
+    new_document(
+        ATTEMPT,
+        company=doc.company,
+        configuration=doc.configuration,
+        transaction=doc.name,
+        trace_id=frappe.generate_hash(length=32),
+        operation="Bank Outcome Review",
+        attempt_no=1,
+        outcome=bank_outcome,
+        request_summary=evidence.strip(),
+        finished_at=now_datetime(),
+    )
+    transition(doc, bank_outcome)
+    doc.last_error = None
+    doc.save(ignore_permissions=True)

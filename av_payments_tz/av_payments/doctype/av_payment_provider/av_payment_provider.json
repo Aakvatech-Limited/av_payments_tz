@@ -1,0 +1,81 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Provider",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "provider_section",
+    "provider_code",
+    "provider_name",
+    "provider_type",
+    "provider_column",
+    "adapter",
+    "enabled",
+    "capabilities"
+  ],
+  "fields": [
+    {
+      "fieldname": "provider_section",
+      "fieldtype": "Section Break",
+      "label": "Provider",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "provider_code",
+      "fieldtype": "Data",
+      "label": "Provider Code",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "provider_name",
+      "fieldtype": "Data",
+      "label": "Provider Name",
+      "reqd": 1
+    },
+    {
+      "fieldname": "provider_type",
+      "fieldtype": "Select",
+      "label": "Provider Type",
+      "options": "Bank\nMNO",
+      "reqd": 1
+    },
+    {
+      "fieldname": "provider_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "adapter",
+      "fieldtype": "Data",
+      "label": "Adapter",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "1"
+    },
+    {
+      "fieldname": "capabilities",
+      "fieldtype": "Small Text",
+      "label": "Capabilities",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 1,
+  "autoname": "field:provider_code",
+  "title_field": "provider_name"
+}

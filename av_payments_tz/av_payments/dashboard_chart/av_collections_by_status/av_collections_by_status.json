@@ -1,0 +1,26 @@
+{
+  "doctype": "Dashboard Chart",
+  "name": "AV Collections by Status",
+  "module": "AV Payments",
+  "chart_name": "AV Collections by Status",
+  "chart_type": "Custom",
+  "document_type": "AV Payment Transaction",
+  "source": "AV Collections by Status Source",
+  "type": "Bar",
+  "timeseries": 0,
+  "filters_json": "[]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "roles": [
+    {
+      "role": "AV Payments Administrator"
+    },
+    {
+      "role": "AV Payments Operator"
+    },
+    {
+      "role": "AV Payments Auditor"
+    }
+  ]
+}

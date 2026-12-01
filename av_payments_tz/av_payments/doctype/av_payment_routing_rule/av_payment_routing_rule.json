@@ -1,0 +1,85 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Routing Rule",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "route_section",
+    "company",
+    "operation",
+    "configuration",
+    "route_column",
+    "enabled",
+    "priority",
+    "route_key"
+  ],
+  "fields": [
+    {
+      "fieldname": "route_section",
+      "fieldtype": "Section Break",
+      "label": "Route",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "operation",
+      "fieldtype": "Select",
+      "label": "Operation",
+      "options": "Create Reference\nCancel Reference\nReconcile",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "configuration",
+      "fieldtype": "Link",
+      "label": "Configuration",
+      "options": "AV Payment Provider Configuration",
+      "reqd": 1
+    },
+    {
+      "fieldname": "route_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "1"
+    },
+    {
+      "fieldname": "priority",
+      "fieldtype": "Int",
+      "label": "Priority",
+      "reqd": 1,
+      "default": "100"
+    },
+    {
+      "fieldname": "route_key",
+      "fieldtype": "Data",
+      "label": "Route Key",
+      "unique": 1,
+      "hidden": 1,
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "write": 1,
+      "create": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 1,
+  "autoname": "hash"
+}

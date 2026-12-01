@@ -1,0 +1,52 @@
+app_name = "av_payments_tz"
+app_title = "AV Payments TZ"
+app_publisher = "Aakvatech Limited"
+app_description = "Tanzanian payment integrations for ERPNext"
+app_email = "info@aakvatech.com"
+required_apps = ["erpnext"]
+
+fixtures = [
+    {
+        "dt": "Role",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "AV Payments Administrator",
+                    "AV Payments Operator",
+                    "AV Payments Auditor",
+                ],
+            ]
+        ],
+    }
+]
+after_install = "av_payments_tz.core.setup.install"
+after_migrate = "av_payments_tz.core.setup.install"
+add_to_apps_screen = [
+    {
+        "name": app_name,
+        "title": app_title,
+        "route": "/desk/av-payments",
+        "has_permission": "av_payments_tz.core.access.can_open_app",
+    }
+]
+
+_company_records = (
+    "AV Payment Provider Configuration",
+    "AV Payment Routing Rule",
+    "AV Payment Transaction",
+    "AV Payment Attempt",
+    "AV Payment Event",
+    "AV Payment Reconciliation Run",
+    "AV Payment Reconciliation Item",
+)
+permission_query_conditions = dict.fromkeys(_company_records, "av_payments_tz.core.access.conditions")
+has_permission = dict.fromkeys(_company_records, "av_payments_tz.core.access.has_company_permission")
+
+scheduler_events = {
+    "cron": {"*/5 * * * *": ["av_payments_tz.core.jobs.dispatch"]},
+    "daily": ["av_payments_tz.core.jobs.expire_and_redact"],
+}
+
+doc_events = {"Payment Entry": {"on_cancel": "av_payments_tz.core.reconciliation.payment_entry_cancelled"}}

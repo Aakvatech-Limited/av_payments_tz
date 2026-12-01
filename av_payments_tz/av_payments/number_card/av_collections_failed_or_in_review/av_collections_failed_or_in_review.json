@@ -1,0 +1,14 @@
+{
+  "doctype": "Number Card",
+  "name": "AV Collections Failed or In Review",
+  "module": "AV Payments",
+  "label": "AV Collections Failed or In Review",
+  "type": "Document Type",
+  "document_type": "AV Payment Transaction",
+  "function": "Count",
+  "filters_json": "[[\"status\", \"in\", [\"Failed\", \"Review\"]]]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "show_percentage_stats": 0
+}

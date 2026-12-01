@@ -1,0 +1,188 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Reconciliation Item",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "settlement_section",
+    "company",
+    "configuration",
+    "first_run",
+    "settlement_key",
+    "external_id",
+    "reference",
+    "settlement_column",
+    "settled_on",
+    "currency",
+    "amount",
+    "transaction",
+    "outcome",
+    "details",
+    "review_tab",
+    "disposition_section",
+    "reviewed_by",
+    "reviewed_at",
+    "disposition_column",
+    "resolution"
+  ],
+  "fields": [
+    {
+      "fieldname": "settlement_section",
+      "fieldtype": "Section Break",
+      "label": "Bank Settlement",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "fieldtype": "Link",
+      "label": "Configuration",
+      "options": "AV Payment Provider Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "first_run",
+      "fieldtype": "Link",
+      "label": "First Run",
+      "options": "AV Payment Reconciliation Run",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "settlement_key",
+      "fieldtype": "Data",
+      "label": "Settlement Key",
+      "unique": 1,
+      "reqd": 1,
+      "hidden": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "external_id",
+      "fieldtype": "Data",
+      "label": "External Id",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "reference",
+      "fieldtype": "Data",
+      "label": "Reference",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "settlement_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "settled_on",
+      "fieldtype": "Date",
+      "label": "Settled On",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Link",
+      "label": "Currency",
+      "options": "Currency",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "amount",
+      "fieldtype": "Currency",
+      "label": "Amount",
+      "options": "currency",
+      "precision": "2",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "transaction",
+      "fieldtype": "Link",
+      "label": "Transaction",
+      "options": "AV Payment Transaction",
+      "read_only": 1
+    },
+    {
+      "fieldname": "outcome",
+      "fieldtype": "Select",
+      "label": "Outcome",
+      "options": "Matched\nUnknown Reference\nAccount Mismatch\nCurrency Mismatch\nManual Review",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "details",
+      "fieldtype": "Small Text",
+      "label": "Details",
+      "read_only": 1
+    },
+    {
+      "fieldname": "review_tab",
+      "fieldtype": "Tab Break",
+      "label": "Review"
+    },
+    {
+      "fieldname": "disposition_section",
+      "fieldtype": "Section Break",
+      "label": "Exception Disposition",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "reviewed_by",
+      "fieldtype": "Link",
+      "label": "Reviewed By",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reviewed_at",
+      "fieldtype": "Datetime",
+      "label": "Reviewed At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "disposition_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "resolution",
+      "fieldtype": "Small Text",
+      "label": "Resolution",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "autoname": "field:settlement_key"
+}

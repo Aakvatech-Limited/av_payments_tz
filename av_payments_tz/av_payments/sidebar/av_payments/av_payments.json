@@ -1,0 +1,100 @@
+{
+  "doctype": "Sidebar",
+  "name": "AV Payments",
+  "app": "av_payments_tz",
+  "module": "AV Payments",
+  "title": "AV Payments",
+  "standard": 1,
+  "items": [
+    {
+      "type": "Link",
+      "label": "Overview",
+      "link_type": "Workspace",
+      "link_to": "AV Payments"
+    },
+    {
+      "type": "Link",
+      "label": "Operations Dashboard",
+      "link_type": "Dashboard",
+      "link_to": "AV Payment Operations"
+    },
+    {
+      "type": "Section Break",
+      "label": "Operations",
+      "collapsible": 1
+    },
+    {
+      "type": "Link",
+      "label": "Collections",
+      "link_type": "DocType",
+      "link_to": "AV Payment Transaction",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Reconciliation Runs",
+      "link_type": "DocType",
+      "link_to": "AV Payment Reconciliation Run",
+      "child": 1
+    },
+    {
+      "type": "Section Break",
+      "label": "Exceptions and Audit",
+      "collapsible": 1
+    },
+    {
+      "type": "Link",
+      "label": "Settlements",
+      "link_type": "DocType",
+      "link_to": "AV Payment Reconciliation Item",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Notifications",
+      "link_type": "DocType",
+      "link_to": "AV Payment Event",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Request Audit",
+      "link_type": "DocType",
+      "link_to": "AV Payment Attempt",
+      "child": 1
+    },
+    {
+      "type": "Section Break",
+      "label": "Setup",
+      "collapsible": 1
+    },
+    {
+      "type": "Link",
+      "label": "Payment Settings",
+      "link_type": "DocType",
+      "link_to": "AV Payments Settings",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Providers",
+      "link_type": "DocType",
+      "link_to": "AV Payment Provider",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Provider Configurations",
+      "link_type": "DocType",
+      "link_to": "AV Payment Provider Configuration",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Routing Rules",
+      "link_type": "DocType",
+      "link_to": "AV Payment Routing Rule",
+      "child": 1
+    }
+  ]
+}
