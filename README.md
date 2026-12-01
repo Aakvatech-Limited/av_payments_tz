@@ -12,7 +12,7 @@ bench --site <site> install-app av_payments_tz
 bench --site <site> migrate
 ```
 
-Open **AV Payments** from Desk. The app starts disabled. Assign one of the roles below and grant Company User Permissions to each non-Administrator user.
+Open **AV Payments** from Desk. The app starts disabled. Assign one of the roles below and grant Company User Permissions that apply to all DocTypes to each non-Administrator user.
 
 | Role | Access |
 | --- | --- |

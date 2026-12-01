@@ -198,6 +198,14 @@ def verify_flow():
             for_value=first.company,
             apply_to_all_doctypes=1,
         )
+        api.new_document(
+            "User Permission",
+            user=user.name,
+            allow="Company",
+            for_value=second.company,
+            apply_to_all_doctypes=0,
+            applicable_for="Sales Invoice",
+        )
         hidden = request(second, "hidden-payment-request")
         frappe.set_user(user.name)
         try:

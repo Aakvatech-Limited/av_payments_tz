@@ -13,7 +13,7 @@ The specification provides a live endpoint host and no test URL. TCB must supply
 
 ## Configure a company
 
-1. Assign AV Payments roles and Company User Permissions. Keep ERPNext's accounting permissions in place.
+1. Assign AV Payments roles and Company User Permissions that apply to all DocTypes. Keep ERPNext's accounting permissions in place.
 2. In **AV Payment Provider Configuration** select `tcb_cms`, your company, the environment, TZS, the ERPNext company Bank Account and a Mode of Payment mapped to its ledger. Add one TCB settings row. Enter the bank profile, approved reference prefix, partner and reconciliation credentials, and complete endpoint URLs supplied by TCB. The partner and reconciliation credentials and URLs use encrypted Password fields. Keep each profile unique within its environment.
 3. On a bench with bank-approved test endpoints, set `tcb_cms_sandbox_hosts` to a JSON array of approved hostnames in site configuration. The production host is the TCB partner host in the specification. Both require certificate validation, HTTPS on port 443 and no redirects.
 4. Enable the configuration and list the capabilities to use, one per line. Add routing rules if a company has multiple configurations for an operation. Lower priority numbers take precedence. A tied or unavailable winning route stops the request for review.

@@ -15,8 +15,8 @@ def company_names(user):
     from frappe.permissions import get_user_permissions
 
     permissions = get_user_permissions(user).get("Company", [])
-    # Treat all Company restrictions as an upper bound, including applicable-for restrictions.
-    return sorted({entry["doc"] for entry in permissions})
+    # A grant limited to another DocType does not authorize payment operations.
+    return sorted({entry["doc"] for entry in permissions if not entry.get("applicable_for")})
 
 
 def conditions(user=None, doctype=None):
