@@ -1,0 +1,23 @@
+[
+  {
+    "doctype": "Role",
+    "name": "AV Payments Administrator",
+    "role_name": "AV Payments Administrator",
+    "desk_access": 1,
+    "disabled": 0
+  },
+  {
+    "doctype": "Role",
+    "name": "AV Payments Operator",
+    "role_name": "AV Payments Operator",
+    "desk_access": 1,
+    "disabled": 0
+  },
+  {
+    "doctype": "Role",
+    "name": "AV Payments Auditor",
+    "role_name": "AV Payments Auditor",
+    "desk_access": 1,
+    "disabled": 0
+  }
+]

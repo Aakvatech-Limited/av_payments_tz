@@ -1,0 +1,104 @@
+{
+  "doctype": "DocType",
+  "name": "AV TCB CMS Settings",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "profile_section",
+    "api_host",
+    "partner_code",
+    "profile_id",
+    "reconciliation_code",
+    "profile_column",
+    "reference_prefix",
+    "expiry_parameter",
+    "endpoint_section",
+    "reference_url",
+    "cancellation_url",
+    "endpoint_column",
+    "reconciliation_url"
+  ],
+  "fields": [
+    {
+      "fieldname": "profile_section",
+      "fieldtype": "Section Break",
+      "label": "TCB Profile",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "api_host",
+      "fieldtype": "Data",
+      "label": "Api Host",
+      "reqd": 1,
+      "description": "Approved bank hostname, without a scheme or port."
+    },
+    {
+      "fieldname": "partner_code",
+      "fieldtype": "Password",
+      "label": "Partner Code",
+      "reqd": 1
+    },
+    {
+      "fieldname": "profile_id",
+      "fieldtype": "Data",
+      "label": "Profile Id",
+      "reqd": 1
+    },
+    {
+      "fieldname": "reconciliation_code",
+      "fieldtype": "Password",
+      "label": "Reconciliation Code"
+    },
+    {
+      "fieldname": "profile_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "reference_prefix",
+      "fieldtype": "Data",
+      "label": "Reference Prefix",
+      "reqd": 1,
+      "description": "Bank-approved uppercase alphanumeric prefix."
+    },
+    {
+      "fieldname": "expiry_parameter",
+      "fieldtype": "Select",
+      "label": "Expiry Parameter",
+      "options": "expireDate\nexpDate",
+      "default": "expireDate",
+      "reqd": 1
+    },
+    {
+      "fieldname": "endpoint_section",
+      "fieldtype": "Section Break",
+      "label": "HTTPS Endpoints",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "reference_url",
+      "fieldtype": "Password",
+      "label": "Reference Url"
+    },
+    {
+      "fieldname": "cancellation_url",
+      "fieldtype": "Password",
+      "label": "Cancellation Url"
+    },
+    {
+      "fieldname": "endpoint_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "reconciliation_url",
+      "fieldtype": "Password",
+      "label": "Reconciliation Url"
+    }
+  ],
+  "permissions": [],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "istable": 1
+}

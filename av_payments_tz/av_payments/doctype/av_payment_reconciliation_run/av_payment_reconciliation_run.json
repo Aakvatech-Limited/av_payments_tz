@@ -1,0 +1,136 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Reconciliation Run",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "run_section",
+    "company",
+    "configuration",
+    "from_date",
+    "to_date",
+    "run_column",
+    "status",
+    "attempt_count",
+    "next_attempt",
+    "submitted_at",
+    "row_count",
+    "exception_count",
+    "last_error",
+    "finished_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "run_section",
+      "fieldtype": "Section Break",
+      "label": "Reconciliation Period",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "fieldtype": "Link",
+      "label": "Configuration",
+      "options": "AV Payment Provider Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "from_date",
+      "fieldtype": "Date",
+      "label": "From Date",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "to_date",
+      "fieldtype": "Date",
+      "label": "To Date",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "run_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "options": "Queued\nSubmitted\nCompleted\nFailed",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "attempt_count",
+      "fieldtype": "Int",
+      "label": "Attempt Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "next_attempt",
+      "fieldtype": "Datetime",
+      "label": "Next Attempt",
+      "search_index": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "submitted_at",
+      "fieldtype": "Datetime",
+      "label": "Submitted At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "row_count",
+      "fieldtype": "Int",
+      "label": "Row Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "exception_count",
+      "fieldtype": "Int",
+      "label": "Exception Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Data",
+      "label": "Last Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "finished_at",
+      "fieldtype": "Datetime",
+      "label": "Finished At",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "autoname": "hash"
+}

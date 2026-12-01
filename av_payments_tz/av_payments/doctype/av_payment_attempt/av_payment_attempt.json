@@ -1,0 +1,126 @@
+{
+  "doctype": "DocType",
+  "name": "AV Payment Attempt",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "field_order": [
+    "request_section",
+    "company",
+    "configuration",
+    "transaction",
+    "reconciliation_run",
+    "trace_id",
+    "request_column",
+    "operation",
+    "attempt_no",
+    "outcome",
+    "error_code",
+    "request_summary",
+    "finished_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "request_section",
+      "fieldtype": "Section Break",
+      "label": "Request Audit",
+      "collapsible": 0
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration",
+      "fieldtype": "Link",
+      "label": "Configuration",
+      "options": "AV Payment Provider Configuration",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "transaction",
+      "fieldtype": "Link",
+      "label": "Transaction",
+      "options": "AV Payment Transaction",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reconciliation_run",
+      "fieldtype": "Link",
+      "label": "Reconciliation Run",
+      "options": "AV Payment Reconciliation Run",
+      "read_only": 1
+    },
+    {
+      "fieldname": "trace_id",
+      "fieldtype": "Data",
+      "label": "Trace Id",
+      "reqd": 1,
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_column",
+      "fieldtype": "Column Break",
+      "label": ""
+    },
+    {
+      "fieldname": "operation",
+      "fieldtype": "Data",
+      "label": "Operation",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "attempt_no",
+      "fieldtype": "Int",
+      "label": "Attempt No",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "outcome",
+      "fieldtype": "Data",
+      "label": "Outcome",
+      "reqd": 1,
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "error_code",
+      "fieldtype": "Data",
+      "label": "Error Code",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_summary",
+      "fieldtype": "Small Text",
+      "label": "Request Summary",
+      "read_only": 1
+    },
+    {
+      "fieldname": "finished_at",
+      "fieldtype": "Datetime",
+      "label": "Finished At",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0,
+  "autoname": "field:trace_id"
+}

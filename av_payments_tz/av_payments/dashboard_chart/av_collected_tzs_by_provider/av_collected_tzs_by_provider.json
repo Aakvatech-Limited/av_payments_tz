@@ -1,0 +1,27 @@
+{
+  "doctype": "Dashboard Chart",
+  "name": "AV Collected TZS by Provider",
+  "module": "AV Payments",
+  "chart_name": "AV Collected TZS by Provider",
+  "chart_type": "Custom",
+  "document_type": "AV Payment Transaction",
+  "source": "AV Collected TZS by Provider Source",
+  "type": "Bar",
+  "timeseries": 0,
+  "filters_json": "[]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "roles": [
+    {
+      "role": "AV Payments Administrator"
+    },
+    {
+      "role": "AV Payments Operator"
+    },
+    {
+      "role": "AV Payments Auditor"
+    }
+  ],
+  "currency": "TZS"
+}

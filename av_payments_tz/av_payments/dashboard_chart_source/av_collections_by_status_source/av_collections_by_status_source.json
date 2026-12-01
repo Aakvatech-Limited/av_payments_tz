@@ -1,0 +1,7 @@
+{
+  "doctype": "Dashboard Chart Source",
+  "name": "AV Collections by Status Source",
+  "module": "AV Payments",
+  "source_name": "AV Collections by Status Source",
+  "timeseries": 0
+}
