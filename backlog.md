@@ -5,14 +5,14 @@
 **Development branch:** `version-16-hotfix`  
 **Production branch:** `version-16` (future controlled promotion; no direct feature PRs)  
 **Initial provider integration:** **TCB CMS**  
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 **Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
 ## 1. Product boundary and design decisions
 
-- One installable Frappe app named `av_payments_tz` hosts reusable Tanzanian bank and mobile-network-operator integrations.
+- One installable Frappe app named `av_payments_tz` hosts Tanzanian bank integrations. TCB CMS is the active delivery scope.
 - A **provider-neutral shared core** owns administration, configuration, provider registry, routing, security controls, audit, canonical payment lifecycle, reconciliation coordination, operations UI, and ERPNext integration contracts.
-- Each provider gets a **self-contained module/package within the app**. **TCB CMS is the first module.** Later banks/MNOs are additional packages, not separate installable Frappe apps by default. Split a provider into an independent app only if deployment, ownership or dependency isolation later requires it.
+- Each provider gets a **self-contained module/package within the app**. **TCB CMS is the first module.** Any future bank integration can use an additional package in the same app. Split a provider into an independent app only if deployment, ownership or dependency isolation later requires it.
 - Do not put TCB-specific endpoints, payload fields, tokens, mapping logic or status codes in the shared core.
 - Keep `csf_tz` focused on Tanzania-wide statutory/localization concerns. Integration with `csf_tz` must be optional and explicit; avoid dependency cycles or duplicated DocTypes/hooks.
 - ERPNext remains the accounting system of record. Do not silently create or submit Payment Entries on unverified messages; apply explicit permissions, company isolation and configured matching/posting policies.
@@ -112,16 +112,19 @@ av_payments_tz/
 
 ### 5.3 Operational readiness
 
+- [x] Prepare the [TCB onboarding, UAT and sign-off run sheet](docs/tcb-cms-uat.md).
+- [x] Verify ERPNext receipt posting, idempotent linking, cancellation and GL reversal on a disposable site with simulated bank replies.
+- [x] Verify callback conflict and wrong-account rejection, exact-amount mismatch review, and preservation of the original settlement when a bank row changes.
+
 - [x] TCB setup instructions, permissions, credential handling and troubleshooting notes.
 - [x] TCB-specific drilldowns linked from common operations dashboards (no duplicated global dashboards).
 - [x] Added callback token checks, event and settlement deduplication, company scoping, bounded retry and controlled review/reprocessing. Repository test evidence is distinct from bank verification.
 - [ ] Obtain bank and accounting sign-off. Unsupported operations are documented in `docs/tcb-cms.md`.
 
-## 6. Phase 3 - Additional banks and MNOs (future)
+## 6. Future provider scope
 
 - [x] Establish adapter onboarding checklist and compatibility/contract tests.
-- [ ] Add additional banks one provider at a time after TCB core and interfaces stabilize.
-- [ ] Add MNO payment rails using the same common transaction/router model, while respecting differing payment initiation and callback patterns.
+- Additional bank integrations are deferred until requested. Mobile money is out of scope.
 - [x] Keep each provider's configuration, payloads, signing, errors and reconciliation format isolated.
 - [x] Review shared-core changes for backward compatibility with existing providers before merge.
 
@@ -138,7 +141,6 @@ av_payments_tz/
 | T2 | TCB CMS | Credentials, transport, reference registration and cancellation | Implemented against v0.6 |
 | T3 | TCB CMS | Notification intake, reconciliation and exception management | Implemented against v0.6 |
 | T4 | TCB CMS | Tests, sandbox UAT, docs, release readiness | Contract tests pass; bank and accounting UAT open |
-| F1+ | Future providers | Other banks/MNOs one integration at a time | Onboarding checklist done; bank/MNO implementations open |
 
 ## 8. Definition of Done for feature PRs
 
@@ -159,4 +161,4 @@ Each implemented feature PR must state:
 - Verified role-based navigation and rendered Number Cards, charts and Dashboard in both Frappe chart modes on the disposable site. A real HTTP request with invalid callback credentials returned `401`.
 - The GitHub contract checks and the ERPNext install, migrate and uninstall job passed on the implementation commit. [CI results](https://github.com/Aakvatech-Limited/av_payments_tz/actions/runs/46711377150)
 - TCB CMS v0.6 supplies no sandbox URL or bank-side callback signing scheme. Bank-approved credentials and notification ingress, bank UAT, and accounting sign-off remain open. Global processing starts disabled.
-- Additional banks and MNOs require provider selection and approved contracts. The production branch will be initialized at the first approved release promotion.
+- The production branch will be initialized at the first approved release promotion.

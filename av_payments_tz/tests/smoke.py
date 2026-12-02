@@ -1,6 +1,8 @@
 """Bench tests for a disposable ERPNext site with allow_tests enabled."""
 
+from datetime import date
 from secrets import randbelow
+from unittest import TestCase
 from unittest.mock import patch
 
 import frappe
@@ -11,7 +13,7 @@ from werkzeug.wrappers import Request
 
 from av_payments_tz.core import analytics, api, jobs
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR
-from av_payments_tz.core.configuration import CONFIG, EVENT, ITEM, RUN, SETTINGS, TRANSACTION
+from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RUN, SETTINGS, TRANSACTION
 from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, ProviderError
 from av_payments_tz.core.webhook import notification
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
@@ -127,7 +129,7 @@ def make_configuration():
     )
 
 
-def send_notification(cfg, reference, token):
+def send_notification(cfg, reference, token, **overrides):
     previous = getattr(frappe.local, "request", None)
     builder = EnvironBuilder(
         method="POST",
@@ -141,6 +143,7 @@ def send_notification(cfg, reference, token):
                 "amount": "100.00",
                 "currency": "TZS",
                 "transaction_date": "2026-12-01T15:30:00+03:00",
+                **overrides,
             },
         },
     )
@@ -152,7 +155,7 @@ def send_notification(cfg, reference, token):
         builder.close()
 
 
-def request(cfg, identity):
+def request(cfg, identity, payment_option="Partial"):
     return api.request_collection(
         cfg.company,
         identity,
@@ -160,8 +163,66 @@ def request(cfg, identity):
         "Example Payer",
         "255700000000",
         "Test collection",
-        payment_option="Partial",
+        payment_option=payment_option,
     )
+
+
+def verify_receipt(cfg, collection):
+    posting_date = getdate()
+    if not frappe.db.exists(
+        "Fiscal Year",
+        {
+            "year_start_date": ["<=", posting_date],
+            "year_end_date": [">=", posting_date],
+            "disabled": 0,
+        },
+    ):
+        api.new_document(
+            "Fiscal Year",
+            year=str(posting_date.year),
+            year_start_date=date(posting_date.year, 1, 1),
+            year_end_date=date(posting_date.year, 12, 31),
+        )
+    if not frappe.db.exists("Party Type", "Customer"):
+        api.new_document("Party Type", party_type="Customer", account_type="Receivable")
+    party = api.new_document("Customer", customer_name=f"AV Payer {cfg.name}", customer_type="Individual")
+    receivable = frappe.db.get_value("Company", cfg.company, "default_receivable_account")
+    bank_ledger = frappe.db.get_value("Bank Account", cfg.bank_account, "account")
+    receipt = api.new_document(
+        "Payment Entry",
+        payment_type="Receive",
+        company=cfg.company,
+        posting_date=posting_date,
+        party_type="Customer",
+        party=party.name,
+        paid_from=receivable,
+        paid_to=bank_ledger,
+        mode_of_payment=cfg.mode_of_payment,
+        paid_amount=100,
+        received_amount=100,
+        source_exchange_rate=1,
+        target_exchange_rate=1,
+        reference_no=collection.reference,
+        reference_date=posting_date,
+    )
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "submitted receipt"):
+        api.link_payment_entry(collection.name, receipt.name)
+    receipt.submit()
+    assert frappe.db.exists(
+        "GL Entry",
+        {"voucher_type": "Payment Entry", "voucher_no": receipt.name, "account": bank_ledger, "debit": 100},
+    )
+    assert api.link_payment_entry(collection.name, receipt.name) == receipt.name
+    assert api.link_payment_entry(collection.name, receipt.name) == receipt.name
+    assert frappe.db.get_value(TRANSACTION, collection.name, "payment_entry") == receipt.name
+    receipt.cancel()
+    assert frappe.db.exists(
+        "GL Entry",
+        {"voucher_type": "Payment Entry", "voucher_no": receipt.name, "account": bank_ledger, "credit": 100},
+    )
+    collection.reload()
+    assert not collection.payment_entry and collection.status == "Succeeded"
+    assert frappe.db.count(ATTEMPT, {"transaction": collection.name, "operation": "Accounting Reversal"}) == 1
 
 
 def verify_flow():
@@ -226,6 +287,8 @@ def verify_flow():
         assert send_notification(first, reference, "invalid").status_code == 401
         assert send_notification(first, reference, "A" * 43).get_json()["Status"] == 0
         assert send_notification(first, reference, "A" * 43).get_json()["Status"] == 0
+        assert send_notification(first, reference, "A" * 43, amount="99.00").status_code == 409
+        assert send_notification(first, reference, "A" * 43, account_no="0").status_code == 400
         assert frappe.db.count(EVENT, {"transaction": name}) == 1
         assert frappe.db.get_value(TRANSACTION, name, "status") == "Pending"
 
@@ -249,11 +312,35 @@ def verify_flow():
         assert doc.status == "Succeeded" and doc.settled_amount == 100
         assert frappe.db.count(ITEM, {"transaction": name}) == 2
         assert not doc.payment_entry
+        verify_receipt(first, doc)
+        with patch.object(TCBCMS, "post", return_value=[dict(rows[0], amount="41.00")]):
+            run = api.start_reconciliation(first.name, today, today)
+            jobs.process(RUN, run)
+        assert frappe.db.get_value(RUN, run, "last_error") == "changed_bank_row"
+        assert frappe.db.get_value(TRANSACTION, name, "settled_amount") == 100
         frappe.set_user(user.name)
         try:
             assert analytics.collected_tzs_by_provider()["datasets"][0]["values"] == [100.0]
         finally:
             frappe.set_user("Administrator")
+
+        exact = request(first, "exact-payment-request", payment_option="Exact")
+        with patch.object(TCBCMS, "post", return_value={"status": 0}):
+            jobs.process(TRANSACTION, exact["name"])
+        with patch.object(
+            TCBCMS,
+            "post",
+            return_value=[
+                dict(rows[0], ptid="MOCK-EXACT-SHORT", reference=exact["reference"], amount="99.00"),
+            ],
+        ):
+            run = api.start_reconciliation(first.name, today, today)
+            jobs.process(RUN, run)
+        exact_doc = frappe.get_doc(TRANSACTION, exact["name"])
+        assert exact_doc.status == "Review"
+        assert exact_doc.last_error == "settlement_amount_mismatch"
+        assert not exact_doc.settled_amount and not exact_doc.payment_entry
+        assert frappe.db.get_value(RUN, run, "exception_count") == 1
 
         cancel = request(first, "cancel-payment-request")
         with patch.object(TCBCMS, "post", return_value={"status": 0}):
