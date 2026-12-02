@@ -31,6 +31,8 @@ The specification provides a live endpoint host and no test URL. TCB must supply
 
 ## UAT and release evidence
 
+Use the [TCB CMS acceptance run sheet](tcb-cms-uat.md) to record bank contract confirmations, test results and approval.
+
 On a bank-approved test environment or supervised pilot, capture a successful Exact and Partial collection, related reference and expiry, confirmed cancellation, duplicate and invalid notification, duplicate settlement periods, and an amount mismatch. Confirm company and role isolation, timeout recovery, credential rotation, fee treatment, manual Payment Entry linking and an accounting reversal. Verify the Workspace and Dashboard render after migration. Get a bank onboarding and accounting sign-off for the environment before enabling production.
 
 ## Metrics
