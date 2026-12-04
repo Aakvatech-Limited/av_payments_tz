@@ -73,9 +73,34 @@ class TestTCBCMS(unittest.TestCase):
                 "expireDate": "2030-05-01",
             },
         )
-        self.assertEqual(request.kwargs["timeout"], (4, 15))
+        self.assertEqual(request.kwargs["timeout"], (15, 60))
         self.assertIs(request.kwargs["verify"], True)
         self.assertIs(request.kwargs["allow_redirects"], False)
+
+    def test_configurable_timeouts_and_diagnostics(self):
+        self.profile.connect_timeout = 25
+        self.profile.read_timeout = 90
+        self.respond("[]")
+        self.adapter.reconcile(date(2030, 5, 1), date(2030, 5, 3))
+        self.assertEqual(self.transport.post.call_args.kwargs["timeout"], (25, 90))
+        self.assertEqual(self.adapter.diagnostics["http_status"], 200)
+        self.profile.enable_diagnostic_logging = 0
+        self.adapter.reconcile(date(2030, 5, 1), date(2030, 5, 3))
+        self.assertEqual(self.adapter.diagnostics, {})
+        self.profile.connect_timeout = 61
+        with self.assertRaises(ProviderError):
+            self.adapter.validate_configuration()
+
+    def test_exception_diagnostics_do_not_expose_credentials(self):
+        self.transport.post.side_effect = requests.ConnectTimeout("secret URL")
+        with self.assertRaises(ProviderError):
+            self.adapter.reconcile(date(2030, 5, 1), date(2030, 5, 3))
+        self.assertEqual(self.adapter.diagnostics["exception_type"], "ConnectTimeout")
+        self.assertNotIn("secret URL", str(self.adapter.diagnostics))
+        self.profile.log_exception_details = 0
+        with self.assertRaises(ProviderError):
+            self.adapter.reconcile(date(2030, 5, 1), date(2030, 5, 3))
+        self.assertNotIn("exception_type", self.adapter.diagnostics)
 
     def test_cancel_json(self):
         self.respond('{"status":0,"message":"Success"}')
@@ -132,7 +157,7 @@ class TestTCBCMS(unittest.TestCase):
         self.transport.post.side_effect = requests.ReadTimeout("endpoint must not appear in error")
         with self.assertRaises(ProviderError) as error:
             self.adapter.initiate(self.collection)
-        self.assertEqual(error.exception.code, "transport_error")
+        self.assertEqual(error.exception.code, "read_timeout")
         self.assertTrue(error.exception.uncertain)
         self.assertFalse(error.exception.retryable)
         with self.assertRaises(ProviderError) as error:

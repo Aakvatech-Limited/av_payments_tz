@@ -16,7 +16,16 @@
     "outcome",
     "error_code",
     "request_summary",
-    "finished_at"
+    "finished_at",
+    "diagnostic_section",
+    "api_host",
+    "connect_timeout",
+    "read_timeout",
+    "http_status",
+    "diagnostic_column",
+    "duration_ms",
+    "exception_type",
+    "exception_detail"
   ],
   "fields": [
     {
@@ -106,6 +115,58 @@
       "fieldname": "finished_at",
       "fieldtype": "Datetime",
       "label": "Finished At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "diagnostic_section",
+      "fieldtype": "Section Break",
+      "label": "Connection Diagnostics",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "api_host",
+      "fieldtype": "Data",
+      "label": "API Host",
+      "read_only": 1
+    },
+    {
+      "fieldname": "connect_timeout",
+      "fieldtype": "Int",
+      "label": "Connection Timeout (Seconds)",
+      "read_only": 1
+    },
+    {
+      "fieldname": "read_timeout",
+      "fieldtype": "Int",
+      "label": "Read Timeout (Seconds)",
+      "read_only": 1
+    },
+    {
+      "fieldname": "http_status",
+      "fieldtype": "Int",
+      "label": "HTTP Status",
+      "read_only": 1
+    },
+    {
+      "fieldname": "diagnostic_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "duration_ms",
+      "fieldtype": "Int",
+      "label": "Duration (ms)",
+      "read_only": 1
+    },
+    {
+      "fieldname": "exception_type",
+      "fieldtype": "Data",
+      "label": "Exception Type",
+      "read_only": 1
+    },
+    {
+      "fieldname": "exception_detail",
+      "fieldtype": "Data",
+      "label": "Safe Exception Detail",
       "read_only": 1
     }
   ],

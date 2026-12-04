@@ -16,7 +16,14 @@
     "reference_url",
     "cancellation_url",
     "endpoint_column",
-    "reconciliation_url"
+    "reconciliation_url",
+    "transport_section",
+    "connect_timeout",
+    "read_timeout",
+    "transport_column",
+    "enable_diagnostic_logging",
+    "log_exception_details",
+    "log_preview_attempts"
   ],
   "fields": [
     {
@@ -30,24 +37,30 @@
       "fieldtype": "Data",
       "label": "Api Host",
       "reqd": 1,
-      "description": "Approved bank hostname, without a scheme or port."
+      "description": "Approved bank hostname, without a scheme or port.",
+      "in_list_view": 1,
+      "columns": 3
     },
     {
       "fieldname": "partner_code",
       "fieldtype": "Password",
       "label": "Partner Code",
-      "reqd": 1
+      "reqd": 1,
+      "in_list_view": 0
     },
     {
       "fieldname": "profile_id",
       "fieldtype": "Data",
       "label": "Profile Id",
-      "reqd": 1
+      "reqd": 1,
+      "in_list_view": 1,
+      "columns": 3
     },
     {
       "fieldname": "reconciliation_code",
       "fieldtype": "Password",
-      "label": "Reconciliation Code"
+      "label": "Reconciliation Code",
+      "in_list_view": 0
     },
     {
       "fieldname": "profile_column",
@@ -59,7 +72,9 @@
       "fieldtype": "Data",
       "label": "Reference Prefix",
       "reqd": 1,
-      "description": "Bank-approved uppercase alphanumeric prefix."
+      "description": "Bank-approved uppercase alphanumeric prefix.",
+      "in_list_view": 1,
+      "columns": 2
     },
     {
       "fieldname": "expiry_parameter",
@@ -78,12 +93,14 @@
     {
       "fieldname": "reference_url",
       "fieldtype": "Password",
-      "label": "Reference Url"
+      "label": "Reference Url",
+      "in_list_view": 0
     },
     {
       "fieldname": "cancellation_url",
       "fieldtype": "Password",
-      "label": "Cancellation Url"
+      "label": "Cancellation Url",
+      "in_list_view": 0
     },
     {
       "fieldname": "endpoint_column",
@@ -93,7 +110,54 @@
     {
       "fieldname": "reconciliation_url",
       "fieldtype": "Password",
-      "label": "Reconciliation Url"
+      "label": "Reconciliation Url",
+      "in_list_view": 0
+    },
+    {
+      "fieldname": "transport_section",
+      "fieldtype": "Section Break",
+      "label": "Connection and Diagnostics",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "connect_timeout",
+      "fieldtype": "Int",
+      "label": "Connection Timeout (Seconds)",
+      "default": "15",
+      "description": "Allowed range: 1–60 seconds. Blank or zero on older records uses 15.",
+      "in_list_view": 1,
+      "columns": 1
+    },
+    {
+      "fieldname": "read_timeout",
+      "fieldtype": "Int",
+      "label": "Read Timeout (Seconds)",
+      "default": "60",
+      "description": "Allowed range: 1–120 seconds. Blank or zero on older records uses 60.",
+      "in_list_view": 1,
+      "columns": 1
+    },
+    {
+      "fieldname": "transport_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "enable_diagnostic_logging",
+      "fieldtype": "Check",
+      "label": "Enable Diagnostic Logging",
+      "default": "1"
+    },
+    {
+      "fieldname": "log_exception_details",
+      "fieldtype": "Check",
+      "label": "Log Safe Exception Details",
+      "default": "1"
+    },
+    {
+      "fieldname": "log_preview_attempts",
+      "fieldtype": "Check",
+      "label": "Log Preview Attempts",
+      "default": "1"
     }
   ],
   "permissions": [],
