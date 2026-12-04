@@ -91,7 +91,7 @@ class TCBCMS(Adapter):
         row = self.settings
         if not re.fullmatch(r"[A-Z0-9]{3,10}", row.reference_prefix or ""):
             raise ProviderError("invalid_reference_prefix")
-        if not re.fullmatch(r"[0-9]{1,30}", row.profile_id or ""):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,139}", row.profile_id or ""):
             raise ProviderError("invalid_profile_id")
 
         if self.configuration.currency != "TZS":
@@ -100,8 +100,19 @@ class TCBCMS(Adapter):
             not previous.tcb_cms_settings or row.profile_id != previous.tcb_cms_settings[0].profile_id
         ):
             raise ProviderError("tcb_used_profile_cannot_change")
-        if not row.get_password("partner_code", raise_exception=False):
+        partner = row.get_password("partner_code", raise_exception=False)
+        if not partner:
             raise ProviderError("partner_code_required")
+        if not re.fullmatch(r"[0-9]{1,30}", row.profile_id) and not re.fullmatch(
+            r"[0-9]{1,30}", partner
+        ):
+            raise ProviderError("invalid_partner_account_code")
+        if previous and not re.fullmatch(r"[0-9]{1,30}", row.profile_id):
+            old_partner = previous.tcb_cms_settings[0].get_password(
+                "partner_code", raise_exception=False
+            )
+            if partner != old_partner:
+                raise ProviderError("tcb_used_profile_cannot_change")
         for operation in (self.configuration.enabled_operations or "").splitlines():
             self.endpoint(operation)
         if RECONCILE in (self.configuration.enabled_operations or "").splitlines() and not row.get_password(
@@ -116,7 +127,12 @@ class TCBCMS(Adapter):
         return self.settings.reference_prefix + transaction_id[:12].upper()
 
     def matches_account(self, account):
-        return account == self.settings.profile_id
+        # Legacy profiles store the numeric account in profile_id.
+        profile = self.settings.profile_id
+        if re.fullmatch(r"[0-9]{1,30}", profile or ""):
+            return account == profile
+        partner = self.settings.get_password("partner_code", raise_exception=False)
+        return bool(re.fullmatch(r"[0-9]{1,30}", partner or "")) and account == partner
 
     def initiate(self, collection):
         payload = {
