@@ -343,20 +343,46 @@ def preview_reconciliation(configuration, from_date, to_date):
     start, end = parse_date(from_date), parse_date(to_date)
     if not 0 <= (end - start).days < 31:
         frappe.throw("Select a reconciliation period of 1–31 days.")
+    from av_payments_tz.core.configuration import ATTEMPT
+
+    def audit_preview(error=None):
+        setting = getattr(adapter, "setting", lambda field, default: default)
+        if not setting("log_preview_attempts", 1):
+            return
+        new_document(
+            ATTEMPT,
+            company=cfg.company,
+            configuration=cfg.name,
+            trace_id=frappe.generate_hash(length=32),
+            operation="Reconciliation Preview",
+            attempt_no=1,
+            outcome="Failed" if error else "Completed",
+            error_code=error,
+            request_summary="Read-only reconciliation preview",
+            finished_at=now_datetime(),
+            **getattr(adapter, "diagnostics", {}),
+        )
+
     started = monotonic()
     try:
         rows = adapter.reconcile(start, end)
     except ProviderError as error:
+        audit_preview(error.code)
         return {"success": False, "error_code": error.code, "elapsed_ms": round((monotonic() - started) * 1000)}
     seen = {}
     for row in rows:
         if not adapter.matches_account(row.account):
             continue
         if row.external_id in seen and seen[row.external_id] != row:
-            frappe.throw("Conflicting bank settlement rows.")
+            audit_preview("conflicting_bank_row")
+            return {"success": False, "error_code": "conflicting_bank_row",
+                    "elapsed_ms": round((monotonic() - started) * 1000)}
         if not start <= getdate(row.settled_on) <= end:
-            frappe.throw("Bank settlement outside requested period.")
+            audit_preview("bank_row_outside_period")
+            return {"success": False, "error_code": "bank_row_outside_period",
+                    "elapsed_ms": round((monotonic() - started) * 1000)}
         seen[row.external_id] = row
+    audit_preview()
     return {
         "success": True,
         "elapsed_ms": round((monotonic() - started) * 1000),
