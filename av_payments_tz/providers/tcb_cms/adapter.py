@@ -279,8 +279,9 @@ class TCBCMS(Adapter):
         started = monotonic()
         logging = self.setting("enable_diagnostic_logging", 1)
         if logging:
-            self.diagnostics.update(api_host=self.settings.api_host, connect_timeout=timeouts[0],
-                                    read_timeout=timeouts[1])
+            self.diagnostics.update(
+                api_host=self.settings.api_host, connect_timeout=timeouts[0], read_timeout=timeouts[1]
+            )
         try:
             with self.transport.post(
                 self.endpoint(operation),
@@ -315,7 +316,7 @@ class TCBCMS(Adapter):
                 code, retryable=code == "connect_timeout" or not mutating,
                 uncertain=mutating and code != "connect_timeout",
             ) from None
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             raise ProviderError("invalid_json", uncertain=mutating) from None
         finally:
             if logging:
