@@ -18,3 +18,4 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"
+erpnext = ">=16.0.0,<17.0.0"
