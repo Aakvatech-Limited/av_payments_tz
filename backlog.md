@@ -162,3 +162,9 @@ Each implemented feature PR must state:
 - The GitHub contract checks and the ERPNext install, migrate and uninstall job passed on the implementation commit. [CI results](https://github.com/Aakvatech-Limited/av_payments_tz/actions/runs/46711377150)
 - TCB CMS v0.6 supplies no sandbox URL or bank-side callback signing scheme. Bank-approved credentials and notification ingress, bank UAT, and accounting sign-off remain open. Global processing starts disabled.
 - The production branch will be initialized at the first approved release promotion.
+
+## 10. Reconciliation operator enhancements (2026-12-04)
+
+- [x] REQ-REC-01: Preview saved provider configuration for a 1–31 day period without importing settlements or posting accounting entries; administrator/company access only; account-filtered totals and up to 100 normalized rows; elapsed time and safe provider error code.
+- [x] REQ-REC-02: Retry existing queued or failed run through an administrator-only action; preserve cumulative attempt numbering, existing attempt records, circuit breaker and worker row locking; enqueue after commit.
+- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity; test concurrent retries, role/company isolation, duplicate rows and failure handling. Preview does not expose raw response or separate connection timing.
