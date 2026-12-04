@@ -132,7 +132,7 @@ def process(doctype, name):
         doc.last_error = None
 
     doc.save(ignore_permissions=True)
-    finish_attempt(attempt_id, error)
+    finish_attempt(attempt_id, error, getattr(adapter, "diagnostics", {}))
     if error and doc.status not in ("Queued", "Pending"):
         alert(settings, doc, operation)
 
@@ -175,11 +175,12 @@ def failed(doc, operation, attempt_no, settings, error):
         transition(doc, "Pending" if operation == CANCEL else "Failed")
 
 
-def finish_attempt(name, error):
+def finish_attempt(name, error, diagnostics=None):
     attempt = frappe.get_doc(ATTEMPT, name, for_update=True)
     attempt.outcome = "Failed" if error else "Completed"
     attempt.error_code = error.code if error else None
     attempt.finished_at = now_datetime()
+    attempt.update(diagnostics or {})
     attempt.save(ignore_permissions=True)
 
 
@@ -201,6 +202,12 @@ def circuit_open(configuration, threshold):
         in {
             "connect_timeout",
             "transport_error",
+            "read_timeout",
+            "dns_resolution_error",
+            "ssl_certificate_error",
+            "proxy_error",
+            "connection_refused",
+            "connection_reset",
             "tcb_2",
             "http_429",
             "http_500",
