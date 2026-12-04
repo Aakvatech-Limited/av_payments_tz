@@ -2,8 +2,10 @@
 
 import json
 import re
+import socket
 from datetime import date, datetime
 from decimal import Decimal
+from time import monotonic
 from urllib.parse import urlsplit
 
 import requests
@@ -43,6 +45,34 @@ def bank_code(value):
     return int(value)
 
 
+def transport_error_code(error):
+    if isinstance(error, requests.ConnectTimeout):
+        return "connect_timeout"
+    if isinstance(error, requests.ReadTimeout):
+        return "read_timeout"
+    if isinstance(error, requests.exceptions.SSLError):
+        return "ssl_certificate_error"
+    if isinstance(error, requests.exceptions.ProxyError):
+        return "proxy_error"
+    # urllib3 may wrap the underlying socket exception inside reason or args.
+    pending, seen = [error], set()
+    while pending and len(seen) < 30:
+        item = pending.pop()
+        if id(item) in seen or not isinstance(item, BaseException):
+            continue
+        seen.add(id(item))
+        if isinstance(item, socket.gaierror) or type(item).__name__ == "NameResolutionError":
+            return "dns_resolution_error"
+        if isinstance(item, ConnectionRefusedError):
+            return "connection_refused"
+        if isinstance(item, ConnectionResetError):
+            return "connection_reset"
+        if type(item).__name__ == "ReadTimeoutError":
+            return "read_timeout"
+        pending.extend([item.__cause__, item.__context__, getattr(item, "reason", None), *item.args])
+    return "transport_error"
+
+
 class TCBCMS(Adapter):
     capabilities = frozenset(ENDPOINTS)
     supports_notification = True
@@ -51,10 +81,28 @@ class TCBCMS(Adapter):
         self.configuration = configuration
         self.transport = transport
         self.sandbox_hosts = sandbox_hosts
+        self.diagnostics = {}
 
     @property
     def settings(self):
         return self.configuration.tcb_cms_settings[0]
+
+    def setting(self, field, default):
+        value = getattr(self.settings, field, None)
+        return default if value is None else value
+
+    def timeouts(self):
+        values = []
+        for field, default, limit in (("connect_timeout", 15, 60), ("read_timeout", 60, 120)):
+            value = self.setting(field, default) or default
+            try:
+                number = int(value)
+                if number != float(value) or not 1 <= number <= limit:
+                    raise ValueError
+            except (ValueError, TypeError, OverflowError):
+                raise ProviderError("invalid_" + field) from None
+            values.append(number)
+        return tuple(values)
 
     def approved_host(self, hostname):
         if self.configuration.environment == "Production":
@@ -89,6 +137,7 @@ class TCBCMS(Adapter):
         if len(self.configuration.tcb_cms_settings) != 1:
             raise ProviderError("tcb_settings_required")
         row = self.settings
+        self.timeouts()
         if not re.fullmatch(r"[A-Z0-9]{3,10}", row.reference_prefix or ""):
             raise ProviderError("invalid_reference_prefix")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,139}", row.profile_id or ""):
@@ -225,15 +274,24 @@ class TCBCMS(Adapter):
     def post(self, operation, payload, *, json_body=False):
         mutating = operation != RECONCILE
         options = {"json" if json_body else "data": payload}
+        timeouts = self.timeouts()
+        self.diagnostics = {}
+        started = monotonic()
+        logging = self.setting("enable_diagnostic_logging", 1)
+        if logging:
+            self.diagnostics.update(api_host=self.settings.api_host, connect_timeout=timeouts[0],
+                                    read_timeout=timeouts[1])
         try:
             with self.transport.post(
                 self.endpoint(operation),
                 **options,
-                timeout=(4, 15),
+                timeout=timeouts,
                 allow_redirects=False,
                 stream=True,
                 verify=True,
             ) as response:
+                if logging:
+                    self.diagnostics["http_status"] = response.status_code
                 if response.status_code != 200:
                     retryable = response.status_code == 429 or response.status_code >= 500
                     raise ProviderError(
@@ -247,12 +305,21 @@ class TCBCMS(Adapter):
                     if len(body) > RESPONSE_LIMIT:
                         raise ProviderError("response_too_large", uncertain=mutating)
                 return json.loads(body, parse_float=Decimal)
-        except requests.ConnectTimeout:
-            raise ProviderError("connect_timeout", retryable=True) from None
-        except requests.exceptions.RequestException:
-            raise ProviderError("transport_error", retryable=not mutating, uncertain=mutating) from None
-        except ValueError, TypeError:
+        except requests.exceptions.RequestException as error:
+            code = transport_error_code(error)
+            if logging and self.setting("log_exception_details", 1):
+                # Never persist exception strings: URLs can contain bank credentials.
+                self.diagnostics["exception_type"] = type(error).__name__
+                self.diagnostics["exception_detail"] = code
+            raise ProviderError(
+                code, retryable=code == "connect_timeout" or not mutating,
+                uncertain=mutating and code != "connect_timeout",
+            ) from None
+        except (ValueError, TypeError):
             raise ProviderError("invalid_json", uncertain=mutating) from None
+        finally:
+            if logging:
+                self.diagnostics["duration_ms"] = round((monotonic() - started) * 1000)
 
     @staticmethod
     def check_status(response, operation):
