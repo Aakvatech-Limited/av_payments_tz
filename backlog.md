@@ -168,3 +168,10 @@ Each implemented feature PR must state:
 - [x] REQ-REC-01: Preview saved provider configuration for a 1–31 day period without importing settlements or posting accounting entries; administrator/company access only; account-filtered totals and up to 100 normalized rows; elapsed time and safe provider error code.
 - [x] REQ-REC-02: Retry existing queued or failed run through an administrator-only action; preserve cumulative attempt numbering, existing attempt records, circuit breaker and worker row locking; enqueue after commit.
 - [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity; test concurrent retries, role/company isolation, duplicate rows and failure handling. Preview does not expose raw response or separate connection timing.
+
+## 11. TCB connection settings and diagnostics
+
+- [x] REQ-REC-04: Configurable connection/read timeout defaults of 15/60 seconds, bounded validation, diagnostic flags, and legacy zero fallback.
+- [x] REQ-REC-05: Safe diagnostic metadata on worker and preview attempts; no raw URLs, credentials or bank payloads. Preserve mandatory worker audit and circuit breaker.
+- [x] REQ-REC-06: Show API host, profile ID, prefix and timeout settings in the TCB child grid; exclude password fields.
+- [ ] Verify unit tests, clean install, migration, grid rendering and live connectivity. Preview diagnostic audit is optional and not a settlement import.
