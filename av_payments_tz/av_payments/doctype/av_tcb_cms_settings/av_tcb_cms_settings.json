@@ -16,7 +16,14 @@
     "reference_url",
     "cancellation_url",
     "endpoint_column",
-    "reconciliation_url"
+    "reconciliation_url",
+    "transport_section",
+    "connect_timeout",
+    "read_timeout",
+    "transport_column",
+    "enable_diagnostic_logging",
+    "log_exception_details",
+    "log_preview_attempts"
   ],
   "fields": [
     {
@@ -94,6 +101,48 @@
       "fieldname": "reconciliation_url",
       "fieldtype": "Password",
       "label": "Reconciliation Url"
+    },
+    {
+      "fieldname": "transport_section",
+      "fieldtype": "Section Break",
+      "label": "Connection and Diagnostics",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "connect_timeout",
+      "fieldtype": "Int",
+      "label": "Connection Timeout (Seconds)",
+      "default": "15",
+      "description": "Allowed range: 1–60 seconds. Blank or zero on older records uses 15."
+    },
+    {
+      "fieldname": "read_timeout",
+      "fieldtype": "Int",
+      "label": "Read Timeout (Seconds)",
+      "default": "60",
+      "description": "Allowed range: 1–120 seconds. Blank or zero on older records uses 60."
+    },
+    {
+      "fieldname": "transport_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "enable_diagnostic_logging",
+      "fieldtype": "Check",
+      "label": "Enable Diagnostic Logging",
+      "default": "1"
+    },
+    {
+      "fieldname": "log_exception_details",
+      "fieldtype": "Check",
+      "label": "Log Safe Exception Details",
+      "default": "1"
+    },
+    {
+      "fieldname": "log_preview_attempts",
+      "fieldtype": "Check",
+      "label": "Log Preview Attempts",
+      "default": "1"
     }
   ],
   "permissions": [],
