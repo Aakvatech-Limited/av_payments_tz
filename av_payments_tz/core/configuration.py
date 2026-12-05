@@ -3,7 +3,7 @@ import re
 import frappe
 
 from av_payments_tz.core.access import require_company
-from av_payments_tz.core.contracts import CREATE, ProviderError
+from av_payments_tz.core.contracts import CREATE, LEGACY_WORKER_OPERATIONS, ProviderError
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.registry import ADAPTERS, adapter_for, configured_operations
 
@@ -72,7 +72,7 @@ def validate_configuration(doc):
 
     adapter = adapter_for(doc, require_enabled=False)
     operations = configured_operations(doc)
-    if not operations or not operations <= adapter.capabilities:
+    if not operations or not operations <= adapter.capabilities & LEGACY_WORKER_OPERATIONS:
         frappe.throw("Select operations supported by the provider adapter.")
     if doc.receive_notifications:
         if not adapter.supports_notification or CREATE not in operations:
@@ -122,7 +122,7 @@ def active_adapter(configuration, operation, settings):
         adapter = adapter_for(configuration)
     except frappe.ValidationError:
         raise ProviderError("provider_unavailable") from None
-    if operation not in adapter.capabilities:
+    if operation not in adapter.capabilities or operation not in LEGACY_WORKER_OPERATIONS:
         raise ProviderError("unsupported_operation")
     adapter.validate_configuration()
     return adapter
