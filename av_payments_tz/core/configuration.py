@@ -3,7 +3,7 @@ import re
 import frappe
 
 from av_payments_tz.core.access import require_company
-from av_payments_tz.core.contracts import CREATE, LEGACY_WORKER_OPERATIONS, ProviderError
+from av_payments_tz.core.contracts import CREATE, LEGACY_WORKER_OPERATIONS, ProviderError, money
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.registry import ADAPTERS, adapter_for, configured_operations
 
@@ -43,6 +43,18 @@ def validate_provider(doc):
 
 def validate_configuration(doc):
     require_company(doc.company)
+    channels = (doc.payment_channels or "").splitlines()
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", channel) for channel in channels):
+        frappe.throw("Use lowercase channel codes, one per line.")
+    if len(channels) != len(set(channels)):
+        frappe.throw("Payment channels must be unique.")
+    try:
+        minimum = money(doc.minimum_amount or 0, positive=False)
+        maximum = money(doc.maximum_amount or 0, positive=False)
+    except ValueError:
+        frappe.throw("Invalid collection amount limits.")
+    if maximum and minimum > maximum:
+        frappe.throw("Minimum amount must not exceed maximum amount.")
     bank = frappe.get_doc("Bank Account", doc.bank_account)
     bank.check_permission("read")
     if bank.company != doc.company or not bank.is_company_account or not bank.account or bank.disabled:
@@ -103,6 +115,10 @@ def validate_route(doc):
     configuration.check_permission("read")
     if configuration.company != doc.company or doc.operation not in configured_operations(configuration):
         frappe.throw("The route company and operation must match the provider configuration.")
+    if doc.payment_channel and doc.payment_channel not in (configuration.payment_channels or "").splitlines():
+        frappe.throw("The channel must be enabled on the provider configuration.")
+    if doc.currency and doc.currency != configuration.currency:
+        frappe.throw("The route currency must match the provider configuration.")
     doc.route_key = key(doc.company, doc.operation, doc.configuration)
 
 
@@ -128,7 +144,7 @@ def active_adapter(configuration, operation, settings):
     return adapter
 
 
-def route(company, operation):
+def route(company, operation, *, channel=None, currency=None, amount=None):
     settings = settings_for_work()
     configs = frappe.get_all(
         CONFIG,
@@ -137,18 +153,28 @@ def route(company, operation):
             "enabled": 1,
             "environment": settings.environment,
         },
-        fields=["name", "enabled_operations", "routing_priority"],
+        fields=["name", "enabled_operations", "routing_priority", "currency",
+                "payment_channels", "minimum_amount", "maximum_amount"],
     )
     rules = frappe.get_all(
         RULE,
         filters={"company": company, "operation": operation, "enabled": 1},
-        fields=["configuration", "priority"],
+        fields=["configuration", "priority", "payment_channel", "currency"],
     )
-    priorities = {rule.configuration: rule.priority for rule in rules}
+    priorities = {
+        rule.configuration: rule.priority
+        for rule in rules
+        if (not rule.payment_channel or rule.payment_channel == channel)
+        and (not rule.currency or rule.currency == currency)
+    }
     ranked = sorted(
         (priorities.get(row.name, row.routing_priority), row.name)
         for row in configs
-        if operation in (row.enabled_operations or "").splitlines() and (not rules or row.name in priorities)
+        if operation in (row.enabled_operations or "").splitlines()
+        and (not rules or row.name in priorities)
+        and (not currency or row.currency == currency)
+        and (not channel or channel in (row.payment_channels or "").splitlines())
+        and (amount is None or eligible_amount(row, amount))
     )
     if not ranked:
         raise ProviderError("no_route")
@@ -156,3 +182,10 @@ def route(company, operation):
         raise ProviderError("ambiguous_route")
     configuration = frappe.get_doc(CONFIG, ranked[0][1])
     return configuration, active_adapter(configuration, operation, settings)
+
+
+def eligible_amount(configuration, amount):
+    value = money(amount)
+    minimum = money(configuration.minimum_amount or 0, positive=False)
+    maximum = money(configuration.maximum_amount or 0, positive=False)
+    return value >= minimum and (not maximum or value <= maximum)
