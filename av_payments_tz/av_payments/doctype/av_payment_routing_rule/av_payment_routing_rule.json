@@ -11,7 +11,11 @@
     "route_column",
     "enabled",
     "priority",
-    "route_key"
+    "route_key",
+    "eligibility_section",
+    "payment_channel",
+    "eligibility_column",
+    "currency"
   ],
   "fields": [
     {
@@ -68,6 +72,28 @@
       "unique": 1,
       "hidden": 1,
       "read_only": 1
+    },
+    {
+      "fieldname": "eligibility_section",
+      "fieldtype": "Section Break",
+      "label": "Channel Eligibility",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "payment_channel",
+      "label": "Payment Channel",
+      "fieldtype": "Data",
+      "description": "Optional exact channel code; blank applies to legacy requests."
+    },
+    {
+      "fieldname": "eligibility_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "currency",
+      "label": "Currency",
+      "fieldtype": "Link",
+      "options": "Currency"
     }
   ],
   "permissions": [
