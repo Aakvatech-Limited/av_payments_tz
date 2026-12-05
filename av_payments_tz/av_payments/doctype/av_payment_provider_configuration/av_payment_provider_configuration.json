@@ -13,6 +13,11 @@
     "routing_priority",
     "profile_key",
     "enabled_operations",
+    "eligibility_section",
+    "payment_channels",
+    "minimum_amount",
+    "eligibility_column",
+    "maximum_amount",
     "accounting_tab",
     "mapping_section",
     "bank_account",
@@ -94,6 +99,36 @@
       "reqd": 1,
       "default": "Create Reference\nCancel Reference\nReconcile",
       "description": "One capability per line. Use the provider’s registered operation names."
+    },
+    {
+      "fieldname": "eligibility_section",
+      "fieldtype": "Section Break",
+      "label": "Collection Eligibility",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "payment_channels",
+      "label": "Payment Channels",
+      "fieldtype": "Small Text",
+      "description": "One channel code per line. Blank preserves legacy routing; explicit channel requests require a match."
+    },
+    {
+      "fieldname": "minimum_amount",
+      "label": "Minimum Amount",
+      "fieldtype": "Currency",
+      "options": "currency",
+      "precision": "2"
+    },
+    {
+      "fieldname": "eligibility_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "maximum_amount",
+      "label": "Maximum Amount",
+      "fieldtype": "Currency",
+      "options": "currency",
+      "precision": "2"
     },
     {
       "fieldname": "accounting_tab",
