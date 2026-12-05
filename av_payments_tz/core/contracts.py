@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 CREATE = "Create Reference"
 CANCEL = "Cancel Reference"
 RECONCILE = "Reconcile"
+RECONCILIATION_PREVIEW = "Reconciliation Preview"
 CHECKOUT = "Initiate Checkout"
 WALLET_PUSH = "Initiate Wallet Collection"
 LOOKUP = "Lookup Payment Reference"
