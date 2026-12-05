@@ -320,7 +320,7 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
 
 def verify_channel_routing(cfg):
     checks = TestCase()
-    cfg.update(payment_channels="test_wallet\ntest_bank", minimum_amount=50, maximum_amount=100)
+    cfg.update({"payment_channels": "test_wallet\ntest_bank", "minimum_amount": 50, "maximum_amount": 100})
     cfg.save()
     rule_values = {"company": cfg.company, "configuration": cfg.name, "operation": CREATE}
     wallet = api.new_document(RULE, payment_channel="test_wallet", **rule_values)
