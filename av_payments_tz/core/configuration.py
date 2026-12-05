@@ -153,8 +153,10 @@ def route(company, operation, *, channel=None, currency=None, amount=None):
             "enabled": 1,
             "environment": settings.environment,
         },
-        fields=["name", "enabled_operations", "routing_priority", "currency",
-                "payment_channels", "minimum_amount", "maximum_amount"],
+        fields=[
+            "name", "enabled_operations", "routing_priority", "currency",
+            "payment_channels", "minimum_amount", "maximum_amount",
+        ],
     )
     rules = frappe.get_all(
         RULE,
@@ -173,6 +175,7 @@ def route(company, operation, *, channel=None, currency=None, amount=None):
         if operation in (row.enabled_operations or "").splitlines()
         and (not rules or row.name in priorities)
         and (not currency or row.currency == currency)
+        and (not row.payment_channels or channel in row.payment_channels.splitlines())
         and (not channel or channel in (row.payment_channels or "").splitlines())
         and (amount is None or eligible_amount(row, amount))
     )
