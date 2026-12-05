@@ -59,6 +59,8 @@ def request_collection(
     sales_invoice=None,
     related_reference=None,
     expires_on=None,
+    payment_channel=None,
+    currency=None,
 ):
     require_role(ADMIN, OPERATOR)
     require_company(company)
@@ -79,13 +81,15 @@ def request_collection(
     fingerprint = key(
         amount, payer_name, mobile, description, payment_option, sales_invoice, related_reference, expires_on
     )
+    if payment_channel or currency:
+        fingerprint = key(fingerprint, payment_channel, currency)
     existing = frappe.db.exists(TRANSACTION, request_key)
     if existing:
         return existing_request(existing, fingerprint)
     if expires_on and expires_on < getdate():
         frappe.throw("The expiry date must be today or later.")
     try:
-        configuration, adapter = route(company, CREATE)
+        configuration, adapter = route(company, CREATE, channel=payment_channel, currency=currency, amount=amount)
     except ProviderError as error:
         frappe.throw(f"Unable to route this collection ({error.code}).")
     if sales_invoice:
@@ -151,6 +155,10 @@ def request_collection(
             operation=CREATE,
             next_attempt=now_datetime(),
             reconciliation_status="Unreconciled",
+            payment_channel=payment_channel,
+            provider_verification_status="Unverified",
+            accounting_status="Unposted",
+            bank_settlement_status="Not Established",
         )
     except frappe.DuplicateEntryError, frappe.UniqueValidationError:
         frappe.db.rollback(save_point="payment_request")
@@ -285,6 +293,7 @@ def link_payment_entry(name, payment_entry):
             "The Payment Entry must allocate the full collection to its single linked Sales Invoice."
         )
     doc.payment_entry = entry.name
+    doc.accounting_status = "Posted"
     doc.save(ignore_permissions=True)
     return entry.name
 
