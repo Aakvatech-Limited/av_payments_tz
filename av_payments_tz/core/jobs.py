@@ -154,7 +154,9 @@ def perform(adapter, operation, doc):
         )
     if operation == CANCEL:
         return adapter.cancel(doc.reference)
-    return adapter.reconcile(getdate(doc.from_date), getdate(doc.to_date))
+    if operation == RECONCILE:
+        return adapter.reconcile(getdate(doc.from_date), getdate(doc.to_date))
+    raise ProviderError("unsupported_operation")
 
 
 def failed(doc, operation, attempt_no, settings, error):
