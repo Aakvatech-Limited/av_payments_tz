@@ -83,7 +83,7 @@
       "fieldname": "payment_channel",
       "label": "Payment Channel",
       "fieldtype": "Data",
-      "description": "Optional exact channel code; blank applies to legacy requests."
+      "description": "Optional exact channel code. Blank leaves channel eligibility to the provider configuration."
     },
     {
       "fieldname": "eligibility_column",
