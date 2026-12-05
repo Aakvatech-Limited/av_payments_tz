@@ -7,6 +7,24 @@ from decimal import Decimal, InvalidOperation
 CREATE = "Create Reference"
 CANCEL = "Cancel Reference"
 RECONCILE = "Reconcile"
+CHECKOUT = "Initiate Checkout"
+WALLET_PUSH = "Initiate Wallet Collection"
+LOOKUP = "Lookup Payment Reference"
+VALIDATE = "Validate Incoming Payment"
+NOTIFY = "Receive Notification"
+QUERY = "Query Payment Status"
+LIST_TRANSACTIONS = "List Provider Transactions"
+LIST_SETTLEMENTS = "List Provider Settlements"
+BENEFICIARY = "Validate Beneficiary"
+DISBURSE = "Initiate Disbursement"
+BULK_DISBURSE = "Initiate Bulk Disbursement"
+BALANCE = "Get Balance"
+STATEMENT = "Get Statement"
+REFUND = "Refund Payment"
+
+# Declaring a capability does not enable its execution. The worker currently
+# dispatches only the three legacy operations until their successors are wired.
+LEGACY_WORKER_OPERATIONS = frozenset((CREATE, CANCEL, RECONCILE))
 
 
 class ProviderError(Exception):
@@ -100,4 +118,40 @@ class Adapter:
         raise UnsupportedOperation()
 
     def query_status(self, reference):
+        raise UnsupportedOperation()
+
+    def create_checkout(self, request):
+        raise UnsupportedOperation()
+
+    def initiate_wallet_collection(self, request):
+        raise UnsupportedOperation()
+
+    def lookup_reference(self, request):
+        raise UnsupportedOperation()
+
+    def validate_incoming_payment(self, request):
+        raise UnsupportedOperation()
+
+    def list_transactions(self, start_date, end_date):
+        raise UnsupportedOperation()
+
+    def list_settlements(self, start_date, end_date):
+        raise UnsupportedOperation()
+
+    def validate_beneficiary(self, request):
+        raise UnsupportedOperation()
+
+    def initiate_disbursement(self, request):
+        raise UnsupportedOperation()
+
+    def initiate_bulk_disbursement(self, requests):
+        raise UnsupportedOperation()
+
+    def get_balance(self):
+        raise UnsupportedOperation()
+
+    def get_statement(self, start_date, end_date):
+        raise UnsupportedOperation()
+
+    def refund(self, request):
         raise UnsupportedOperation()
