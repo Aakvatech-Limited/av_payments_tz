@@ -81,6 +81,12 @@ def request_collection(
     fingerprint = key(
         amount, payer_name, mobile, description, payment_option, sales_invoice, related_reference, expires_on
     )
+    if payment_channel is not None and (
+        not isinstance(payment_channel, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", payment_channel)
+    ):
+        frappe.throw("Invalid payment channel.")
+    if currency is not None and (not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)):
+        frappe.throw("Invalid currency.")
     if payment_channel or currency:
         fingerprint = key(fingerprint, payment_channel, currency)
     existing = frappe.db.exists(TRANSACTION, request_key)
