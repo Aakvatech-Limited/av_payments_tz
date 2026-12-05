@@ -5,7 +5,7 @@
 **Development branch:** `version-16-hotfix`  
 **Production branch:** `version-16` (future controlled promotion; no direct feature PRs)  
 **Initial provider integrations:** **TCB CMS, Selcom (including Selcom Pesa), AzamPay (including AzamPesa)**  
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 **Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
 ## 1. Product boundary and design decisions
@@ -167,14 +167,14 @@ Each implemented feature PR must state:
 
 - [x] REQ-REC-01: Preview saved provider configuration for a 1–31 day period without importing settlements or posting accounting entries; administrator/company access only; account-filtered totals and up to 100 normalized rows; elapsed time and safe provider error code.
 - [x] REQ-REC-02: Retry existing queued or failed run through an administrator-only action; preserve cumulative attempt numbering, existing attempt records, circuit breaker and worker row locking; enqueue after commit.
-- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity; test concurrent retries, role/company isolation, duplicate rows and failure handling. Preview does not expose raw response or separate connection timing.
+- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity. PR #8 adds simulated-bank coverage for denied roles and companies, duplicate and conflicting rows, a transport error, retry job deduplication and attempt numbering. A parallel-worker run and production-approved connectivity remain open. Preview exposes normalized results and elapsed time only.
 
 ## 11. TCB connection settings and diagnostics
 
 - [x] REQ-REC-04: Configurable connection/read timeout defaults of 15/60 seconds, bounded validation, diagnostic flags, and legacy zero fallback.
 - [x] REQ-REC-05: Safe diagnostic metadata on worker and preview attempts; no raw URLs, credentials or bank payloads. Preserve mandatory worker audit and circuit breaker.
 - [x] REQ-REC-06: Show API host, profile ID, prefix and timeout settings in the TCB child grid; exclude password fields.
-- [ ] Verify unit tests, clean install, migration, grid rendering and live connectivity. Preview diagnostic audit is optional and not a settlement import.
+- [ ] Verify clean install, upgrade, browser grid rendering and live connectivity. Transport unit tests pass on Python 3.14. PR #8 adds an installed metadata check for visible fields and excluded passwords; optional preview audit entries are isolated from the worker circuit breaker.
 
 
 ## 12. Expanded architecture and scope (2026-12-05)
@@ -284,7 +284,7 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | QA-005 | Open | Provider onboarding runbooks, operator manuals with screenshots, accounting examples, support escalation and reconciliation SOP; update documentation with each feature. |
 | QA-006 | Open | Production promotion only after provider and accounting sign-off, sandbox and controlled live tests, verified reconciliation totals, rollback and emergency disable. Start all new financial capabilities disabled. |
 
-Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Independent tasks may run in parallel, but no production capability is enabled before its dependencies and controls pass. Every new ID is open; existing TCB checkmarks are retained as historical evidence. PR references and test evidence must be added against IDs as implementation progresses.
+Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Each requirement row records its implementation status. Existing TCB checkmarks are retained as historical evidence. Production capabilities require the verification and approval in QA-006.
 
 ### Batch 1A implementation evidence (2026-12-05)
 
@@ -299,3 +299,11 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 - ARCH-004: Separate provider verification, accounting and bank settlement fields added. TCB match and manual Payment Entry link/cancel update verification/accounting; historical blank values are deliberately not interpreted as settlement evidence. Backfill and actual settlement workflow remain open.
 - ARCH-005: Explicit channel, currency and amount eligibility, route validation, stable request fingerprint and stored selected channel. Existing blank configuration remains compatible for legacy requests; restricted channel requires explicit selection. Multiple channel-specific rules per configuration and live regression tests remain open.
 - Other ARCH requirements, provider integration and UAT remain open. Source-only changes in PR #8; not approved for deployment.
+
+### PR #8 follow-up evidence (2026-12-06)
+
+- **ARCH-005:** One merchant configuration can hold separate rules for several channels and currencies. Within a configuration the most specific matching rule determines its priority, with the lowest priority number resolving equally specific rules. Unscoped route keys keep their existing identity. Added disposable-site cases for distinct channel rule keys, channel selection, amount bounds and wrong currency.
+- **ARCH-006 / REQ-REC-03:** Preview uses a read without locking the configuration through the remote call. Its audit records are excluded from the worker circuit breaker. Retry coverage asserts the stable queue key, after-commit enqueue, one provider call across repeated worker invocations, and attempt numbers 1 and 2. A simultaneous worker test and live provider connectivity remain open.
+- **ARCH-009 / QA-004:** The PR workflow now installs the target base on a second site, creates legacy TCB evidence with the base smoke flow, switches to the proposed revision and migrates. The post-migration check verifies the original collection, event, partial settlements and reversal audit remain present. The independent fresh install job also checks the TCB child grid metadata. Python 3.14 contract tests, lint, JavaScript syntax and the static Pilot dependency check passed locally. Use the [PR checks](https://github.com/Aakvatech-Limited/av_payments_tz/pull/8/checks) for the CI result. Pilot validation and browser-level role and grid checks remain open.
+- **SEL-001 / SEL-004:** [Selcom's authentication and checkout reference](https://developers.selcommobile.com/) specifies timestamped, ordered request signing. Its minimal checkout examples differ in listed signed fields and payload field names. Confirm the merchant's signing algorithm, exact fields, approved hosts and callback verification before activating an adapter.
+- **AZA-001 / AZA-006:** [AzamPay's official developer overview](https://azampay.com/developers) confirms sandbox and collection services. Obtain the Tanzania merchant endpoint schemas, callback authentication and settlement export layout to implement and verify against that contract.
