@@ -13,8 +13,9 @@ from werkzeug.wrappers import Request
 
 from av_payments_tz.core import analytics, api, jobs
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR
-from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RUN, SETTINGS, TRANSACTION
-from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, ProviderError
+from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RULE, RUN, SETTINGS, TRANSACTION
+from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, RECONCILIATION_PREVIEW, ProviderError
+from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.webhook import notification
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 
@@ -45,7 +46,24 @@ def verify_install():
     assert {row.number_card_name for row in workspace.number_cards} == {row.card for row in dashboard.cards}
     for name in records["Dashboard Chart Source"]:
         assert name in frappe.get_doc("Dashboard Chart Source", name).read_config()
+    grid = frappe.get_meta("AV TCB CMS Settings")
+    visible = {field.fieldname for field in grid.fields if field.in_list_view}
+    assert {"api_host", "profile_id", "reference_prefix", "connect_timeout", "read_timeout"} <= visible
+    assert all(field.fieldtype != "Password" for field in grid.fields if field.in_list_view)
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
+
+
+def verify_legacy_evidence():
+    assert frappe.conf.allow_tests, "Run this test on a disposable site with allow_tests"
+    companies = frappe.get_all("Company", {"company_name": ["like", "AV Payments Test %"]}, pluck="name")
+    names = [key(company, CREATE, "public-payment-request") for company in companies]
+    collections = frappe.get_all(TRANSACTION, {"name": ["in", names]}, pluck="name")
+    assert len(collections) == 1, "Expected one collection posted and reversed on the base revision"
+    doc = frappe.get_doc(TRANSACTION, collections[0])
+    assert doc.status == "Succeeded" and doc.settled_amount == 100 and not doc.payment_entry
+    assert frappe.db.count(ITEM, {"transaction": doc.name}) == 2
+    assert frappe.db.count(EVENT, {"transaction": doc.name}) == 1
+    assert frappe.db.count(ATTEMPT, {"transaction": doc.name, "operation": "Accounting Reversal"}) == 1
 
 
 def make_configuration():
@@ -214,7 +232,8 @@ def verify_receipt(cfg, collection):
     )
     assert api.link_payment_entry(collection.name, receipt.name) == receipt.name
     assert api.link_payment_entry(collection.name, receipt.name) == receipt.name
-    assert frappe.db.get_value(TRANSACTION, collection.name, "payment_entry") == receipt.name
+    collection.reload()
+    assert collection.payment_entry == receipt.name and collection.accounting_status == "Posted"
     receipt.cancel()
     assert frappe.db.exists(
         "GL Entry",
@@ -222,7 +241,121 @@ def verify_receipt(cfg, collection):
     )
     collection.reload()
     assert not collection.payment_entry and collection.status == "Succeeded"
+    assert collection.accounting_status == "Reversed"
     assert frappe.db.count(ATTEMPT, {"transaction": collection.name, "operation": "Accounting Reversal"}) == 1
+
+
+def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
+    checks = TestCase()
+    original_count = frappe.db.count(ITEM, {"configuration": cfg.name})
+    wrong_account = dict(rows[0], ptid="OTHER-MERCHANT", acct_no="0")
+    with patch.object(TCBCMS, "post", return_value=[*rows, rows[0], wrong_account]):
+        preview = api.preview_reconciliation(cfg.name, today, today)
+    assert preview["success"] and preview["row_count"] == 2 and preview["total"] == "100.00"
+    assert {row["amount"] for row in preview["rows"]} == {"40.00", "60.00"}
+    with patch.object(TCBCMS, "post", return_value=[rows[0], dict(rows[0], amount="41.00")]):
+        result = api.preview_reconciliation(cfg.name, today, today)
+    assert result["error_code"] == "conflicting_bank_row"
+    with patch.object(TCBCMS, "post", side_effect=ProviderError("connect_timeout")):
+        result = api.preview_reconciliation(cfg.name, today, today)
+    assert result["error_code"] == "connect_timeout"
+    assert frappe.db.count(ITEM, {"configuration": cfg.name}) == original_count
+    assert frappe.db.count(ATTEMPT, {"configuration": cfg.name, "operation": RECONCILIATION_PREVIEW}) == 3
+    assert not jobs.circuit_open(cfg.name, 1), "Preview failure must not block queued work"
+
+    frappe.set_user(operator)
+    try:
+        with checks.assertRaises(frappe.PermissionError):
+            api.preview_reconciliation(cfg.name, today, today)
+        with checks.assertRaises(frappe.PermissionError):
+            api.retry_reconciliation(run)
+    finally:
+        frappe.set_user("Administrator")
+
+    restricted_admin = api.new_document(
+        "User",
+        email=f"payments-admin-{cfg.name}@example.com",
+        first_name="Payments Administrator",
+        send_welcome_email=0,
+        user_type="System User",
+        roles=[{"role": ADMIN}],
+    )
+    api.new_document(
+        "User Permission",
+        user=restricted_admin.name,
+        allow="Company",
+        for_value=other_cfg.company,
+        apply_to_all_doctypes=1,
+    )
+    frappe.set_user(restricted_admin.name)
+    try:
+        with checks.assertRaises(frappe.PermissionError):
+            api.preview_reconciliation(cfg.name, today, today)
+        with checks.assertRaises(frappe.PermissionError):
+            api.retry_reconciliation(run)
+    finally:
+        frappe.set_user("Administrator")
+
+    with patch("frappe.enqueue") as enqueue:
+        assert api.retry_reconciliation(run) == "Queued"
+        assert api.retry_reconciliation(run) == "Queued"
+        first, second = enqueue.call_args_list
+        assert first.kwargs["job_id"] == second.kwargs["job_id"]
+        assert first.kwargs["deduplicate"] and first.kwargs["enqueue_after_commit"]
+    with patch.object(TCBCMS, "post", return_value=rows) as post:
+        jobs.process(RUN, run)
+        jobs.process(RUN, run)
+    post.assert_called_once()
+    assert frappe.db.get_value(RUN, run, "status") == "Completed"
+    assert frappe.db.get_value(RUN, run, "attempt_count") == 2
+    assert frappe.get_all(
+        ATTEMPT, {"reconciliation_run": run}, pluck="attempt_no", order_by="attempt_no"
+    ) == [1, 2]
+    assert frappe.db.count(ITEM, {"configuration": cfg.name}) == original_count
+    with checks.assertRaises(frappe.ValidationError):
+        api.retry_reconciliation(run)
+
+
+def verify_channel_routing(cfg):
+    checks = TestCase()
+    cfg.update(payment_channels="test_wallet\ntest_bank", minimum_amount=50, maximum_amount=100)
+    cfg.save()
+    rule_values = {"company": cfg.company, "configuration": cfg.name, "operation": CREATE}
+    wallet = api.new_document(RULE, payment_channel="test_wallet", **rule_values)
+    bank = api.new_document(RULE, payment_channel="test_bank", **rule_values)
+    assert wallet.route_key != bank.route_key
+    for channel, amount in (("test_wallet", "50.00"), ("test_bank", "100.00")):
+        identity = f"channel-request-{channel}"
+        result = api.request_collection(
+            cfg.company,
+            identity,
+            amount,
+            "Test Payer",
+            "255700000000",
+            "Test routing",
+            payment_channel=channel,
+            currency="TZS",
+        )
+        doc = frappe.get_doc(TRANSACTION, result["name"])
+        assert doc.configuration == cfg.name and doc.payment_channel == channel
+    for channel, amount, currency in (
+        (None, "50.00", "TZS"),
+        ("unknown", "50.00", "TZS"),
+        ("test_wallet", "49.99", "TZS"),
+        ("test_wallet", "100.01", "TZS"),
+        ("test_wallet", "50.00", "USD"),
+    ):
+        with checks.assertRaisesRegex(frappe.ValidationError, "no_route"):
+            api.request_collection(
+                cfg.company,
+                "ineligible-channel-request",
+                amount,
+                "Test Payer",
+                "255700000000",
+                "Test routing",
+                payment_channel=channel,
+                currency=currency,
+            )
 
 
 def verify_flow():
@@ -310,6 +443,8 @@ def verify_flow():
                 assert frappe.db.get_value(RUN, run, "status") == "Completed"
         doc = frappe.get_doc(TRANSACTION, name)
         assert doc.status == "Succeeded" and doc.settled_amount == 100
+        assert doc.provider_verification_status == "Verified"
+        assert doc.accounting_status == "Unposted" and doc.bank_settlement_status == "Not Established"
         assert frappe.db.count(ITEM, {"transaction": name}) == 2
         assert not doc.payment_entry
         verify_receipt(first, doc)
@@ -318,6 +453,7 @@ def verify_flow():
             jobs.process(RUN, run)
         assert frappe.db.get_value(RUN, run, "last_error") == "changed_bank_row"
         assert frappe.db.get_value(TRANSACTION, name, "settled_amount") == 100
+        verify_reconciliation_actions(first, second, user.name, run, today, rows)
         frappe.set_user(user.name)
         try:
             assert analytics.collected_tzs_by_provider()["datasets"][0]["values"] == [100.0]
@@ -359,6 +495,7 @@ def verify_flow():
             jobs.process(TRANSACTION, uncertain)
         assert frappe.db.get_value(TRANSACTION, uncertain, "status") == "Review"
 
+        verify_channel_routing(second)
         settings.reload()
         settings.enabled = 0
         settings.save()
