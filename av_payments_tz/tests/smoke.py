@@ -55,9 +55,11 @@ def verify_install():
 
 def verify_legacy_evidence():
     assert frappe.conf.allow_tests, "Run this test on a disposable site with allow_tests"
-    companies = frappe.get_all("Company", {"company_name": ["like", "AV Payments Test %"]}, pluck="name")
+    companies = frappe.get_all(
+        "Company", filters={"company_name": ["like", "AV Payments Test %"]}, pluck="name"
+    )
     names = [key(company, CREATE, "public-payment-request") for company in companies]
-    collections = frappe.get_all(TRANSACTION, {"name": ["in", names]}, pluck="name")
+    collections = frappe.get_all(TRANSACTION, filters={"name": ["in", names]}, pluck="name")
     assert len(collections) == 1, "Expected one collection posted and reversed on the base revision"
     doc = frappe.get_doc(TRANSACTION, collections[0])
     assert doc.status == "Succeeded" and doc.settled_amount == 100 and not doc.payment_entry
@@ -309,7 +311,7 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
     assert frappe.db.get_value(RUN, run, "status") == "Completed"
     assert frappe.db.get_value(RUN, run, "attempt_count") == 2
     assert frappe.get_all(
-        ATTEMPT, {"reconciliation_run": run}, pluck="attempt_no", order_by="attempt_no"
+        ATTEMPT, filters={"reconciliation_run": run}, pluck="attempt_no", order_by="attempt_no"
     ) == [1, 2]
     assert frappe.db.count(ITEM, {"configuration": cfg.name}) == original_count
     with checks.assertRaises(frappe.ValidationError):
