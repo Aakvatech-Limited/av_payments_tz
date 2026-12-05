@@ -191,6 +191,7 @@ def circuit_open(configuration, threshold):
         ATTEMPT,
         filters={
             "configuration": configuration,
+            "operation": ["in", [CREATE, CANCEL, RECONCILE]],
             "finished_at": [">=", now_datetime() - timedelta(minutes=15)],
             "outcome": ["in", ["Completed", "Failed"]],
         },
