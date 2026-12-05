@@ -201,8 +201,8 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 
 | ID | Status | Requirement / acceptance criteria |
 | --- | --- | --- |
-| ARCH-001 | Open | Provider category bank/MNO/aggregator; channel master and provider-channel mapping; company, environment, merchant account, supported currencies, limits and operations. Same channel may be reached through multiple providers. |
-| ARCH-002 | Open | Capability contracts for references, checkout, wallet push, synchronous lookup/validation, notifications, status, transaction history, settlements, beneficiary lookup, disbursement, balance, statements and refunds. Unsupported operations rejected; retain existing TCB contract compatibility. |
+| ARCH-001 | Partial — source committed | Provider category bank/MNO/aggregator; channel master and provider-channel mapping; company, environment, merchant account, supported currencies, limits and operations. Same channel may be reached through multiple providers. |
+| ARCH-002 | Partial — source committed | Capability contracts for references, checkout, wallet push, synchronous lookup/validation, notifications, status, transaction history, settlements, beneficiary lookup, disbursement, balance, statements and refunds. Unsupported operations rejected; retain existing TCB contract compatibility. |
 | ARCH-003 | Open | Separate payable intent/reference from individual economic receipts, attempts and external events; allow partial/multiple payments and customer aliases. Stable provider/configuration/environment-scoped external IDs and unique posting keys; no over-allocation. |
 | ARCH-004 | Open | Independent execution, provider verification, accounting and bank settlement statuses; distinguish collected gross amount from settled net amount. Migrate legacy TCB fields without rewriting history or asserting unverified settlement. |
 | ARCH-005 | Open | Routing by company, channel, operation, currency, amount and priority; eligible merchant configuration only. Freeze route on submission; no failover on unknown outcome; query first. Optional cost-based routing only with verified tariffs. |
@@ -285,3 +285,10 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | QA-006 | Open | Production promotion only after provider and accounting sign-off, sandbox and controlled live tests, verified reconciliation totals, rollback and emergency disable. Start all new financial capabilities disabled. |
 
 Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Independent tasks may run in parallel, but no production capability is enabled before its dependencies and controls pass. Every new ID is open; existing TCB checkmarks are retained as historical evidence. PR references and test evidence must be added against IDs as implementation progresses.
+
+### Batch 1A implementation evidence (2026-12-05)
+
+- ARCH-001: Aggregator category added to existing provider master; channel model, merchant mapping and limits remain open. No new navigation targets introduced.
+- ARCH-002: Expanded capability names and fail-closed adapter methods; TCB legacy operation values unchanged. Configuration and worker dispatch reject unimplemented operations. No new provider enabled.
+- ARCH-003–009: Open; not delivered in this PR.
+- Source commits af17fa0, ab98839, 2994528 and execution gating follow-up. PR/CI, fresh install, base-to-head migration and TCB regression UAT pending. Existing analytics and navigation exports unchanged; live verification required.
