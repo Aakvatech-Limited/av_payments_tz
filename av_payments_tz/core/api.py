@@ -2,12 +2,14 @@
 
 import re
 from datetime import date
+from time import monotonic
 
 import frappe
 from frappe.utils import getdate, now_datetime
 
 from av_payments_tz.core.access import ADMIN, OPERATOR, require_company, require_role
 from av_payments_tz.core.configuration import (
+    ATTEMPT,
     CONFIG,
     EVENT,
     ITEM,
@@ -17,7 +19,14 @@ from av_payments_tz.core.configuration import (
     route,
     settings_for_work,
 )
-from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, ProviderError, money
+from av_payments_tz.core.contracts import (
+    CANCEL,
+    CREATE,
+    RECONCILE,
+    RECONCILIATION_PREVIEW,
+    ProviderError,
+    money,
+)
 from av_payments_tz.core.lifecycle import key, transition
 
 
@@ -25,9 +34,9 @@ def new_document(doctype, **fields):
     return frappe.get_doc({"doctype": doctype, **fields}).insert(ignore_permissions=True)
 
 
-def load_for_action(doctype, name, *, roles=(ADMIN, OPERATOR)):
+def load_for_action(doctype, name, *, roles=(ADMIN, OPERATOR), for_update=True):
     require_role(*roles)
-    doc = frappe.get_doc(doctype, name, for_update=True)
+    doc = frappe.get_doc(doctype, name, for_update=for_update)
     doc.check_permission("read")
     require_company(doc.company)
     return doc
@@ -95,7 +104,9 @@ def request_collection(
     if expires_on and expires_on < getdate():
         frappe.throw("The expiry date must be today or later.")
     try:
-        configuration, adapter = route(company, CREATE, channel=payment_channel, currency=currency, amount=amount)
+        configuration, adapter = route(
+            company, CREATE, channel=payment_channel, currency=currency, amount=amount
+        )
     except ProviderError as error:
         frappe.throw(f"Unable to route this collection ({error.code}).")
     if sales_invoice:
@@ -320,8 +331,6 @@ def resolve_settlement_exception(name, resolution):
 @frappe.whitelist(methods=["POST"])
 def record_bank_reference_outcome(name, bank_outcome, evidence):
     """Resolve uncertain mutations only after an operator obtains a response from the bank."""
-    from av_payments_tz.core.configuration import ATTEMPT
-
     doc = load_for_action(TRANSACTION, name, roles=(ADMIN,))
     if doc.status != "Review" or doc.last_error in ("settlement_amount_mismatch", "safe_retries_exhausted"):
         frappe.throw("This collection does not have an indeterminate bank reference result.")
@@ -351,14 +360,11 @@ def record_bank_reference_outcome(name, bank_outcome, evidence):
 @frappe.whitelist(methods=["POST"])
 def preview_reconciliation(configuration, from_date, to_date):
     """Read-only enquiry using the saved provider credentials."""
-    from time import monotonic
-
-    cfg = load_for_action(CONFIG, configuration, roles=(ADMIN,))
+    cfg = load_for_action(CONFIG, configuration, roles=(ADMIN,), for_update=False)
     adapter = checked_adapter(cfg, RECONCILE)
     start, end = parse_date(from_date), parse_date(to_date)
     if not 0 <= (end - start).days < 31:
         frappe.throw("Select a reconciliation period of 1–31 days.")
-    from av_payments_tz.core.configuration import ATTEMPT
 
     def audit_preview(error=None):
         setting = getattr(adapter, "setting", lambda field, default: default)
@@ -369,7 +375,7 @@ def preview_reconciliation(configuration, from_date, to_date):
             company=cfg.company,
             configuration=cfg.name,
             trace_id=frappe.generate_hash(length=32),
-            operation="Reconciliation Preview",
+            operation=RECONCILIATION_PREVIEW,
             attempt_no=1,
             outcome="Failed" if error else "Completed",
             error_code=error,
@@ -383,19 +389,29 @@ def preview_reconciliation(configuration, from_date, to_date):
         rows = adapter.reconcile(start, end)
     except ProviderError as error:
         audit_preview(error.code)
-        return {"success": False, "error_code": error.code, "elapsed_ms": round((monotonic() - started) * 1000)}
+        return {
+            "success": False,
+            "error_code": error.code,
+            "elapsed_ms": round((monotonic() - started) * 1000),
+        }
     seen = {}
     for row in rows:
         if not adapter.matches_account(row.account):
             continue
         if row.external_id in seen and seen[row.external_id] != row:
             audit_preview("conflicting_bank_row")
-            return {"success": False, "error_code": "conflicting_bank_row",
-                    "elapsed_ms": round((monotonic() - started) * 1000)}
+            return {
+                "success": False,
+                "error_code": "conflicting_bank_row",
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            }
         if not start <= getdate(row.settled_on) <= end:
             audit_preview("bank_row_outside_period")
-            return {"success": False, "error_code": "bank_row_outside_period",
-                    "elapsed_ms": round((monotonic() - started) * 1000)}
+            return {
+                "success": False,
+                "error_code": "bank_row_outside_period",
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            }
         seen[row.external_id] = row
     audit_preview()
     return {
