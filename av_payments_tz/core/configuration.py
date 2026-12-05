@@ -3,7 +3,7 @@ import re
 import frappe
 
 from av_payments_tz.core.access import require_company
-from av_payments_tz.core.contracts import CREATE, ProviderError
+from av_payments_tz.core.contracts import CREATE, LEGACY_WORKER_OPERATIONS, ProviderError, money
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.registry import ADAPTERS, adapter_for, configured_operations
 
@@ -43,6 +43,18 @@ def validate_provider(doc):
 
 def validate_configuration(doc):
     require_company(doc.company)
+    channels = (doc.payment_channels or "").splitlines()
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", channel) for channel in channels):
+        frappe.throw("Use lowercase channel codes, one per line.")
+    if len(channels) != len(set(channels)):
+        frappe.throw("Payment channels must be unique.")
+    try:
+        minimum = money(doc.minimum_amount or 0, positive=False)
+        maximum = money(doc.maximum_amount or 0, positive=False)
+    except ValueError:
+        frappe.throw("Invalid collection amount limits.")
+    if maximum and minimum > maximum:
+        frappe.throw("Minimum amount must not exceed maximum amount.")
     bank = frappe.get_doc("Bank Account", doc.bank_account)
     bank.check_permission("read")
     if bank.company != doc.company or not bank.is_company_account or not bank.account or bank.disabled:
@@ -72,7 +84,7 @@ def validate_configuration(doc):
 
     adapter = adapter_for(doc, require_enabled=False)
     operations = configured_operations(doc)
-    if not operations or not operations <= adapter.capabilities:
+    if not operations or not operations <= adapter.capabilities & LEGACY_WORKER_OPERATIONS:
         frappe.throw("Select operations supported by the provider adapter.")
     if doc.receive_notifications:
         if not adapter.supports_notification or CREATE not in operations:
@@ -103,7 +115,15 @@ def validate_route(doc):
     configuration.check_permission("read")
     if configuration.company != doc.company or doc.operation not in configured_operations(configuration):
         frappe.throw("The route company and operation must match the provider configuration.")
-    doc.route_key = key(doc.company, doc.operation, doc.configuration)
+    if doc.payment_channel and doc.payment_channel not in (configuration.payment_channels or "").splitlines():
+        frappe.throw("The channel must be enabled on the provider configuration.")
+    if doc.currency and doc.currency != configuration.currency:
+        frappe.throw("The route currency must match the provider configuration.")
+    identity = (doc.company, doc.operation, doc.configuration)
+    if doc.payment_channel or doc.currency:
+        # Retain unscoped keys so existing TCB rules can be saved without migration.
+        identity += (doc.payment_channel or "", doc.currency or "")
+    doc.route_key = key(*identity)
 
 
 def settings_for_work():
@@ -122,13 +142,13 @@ def active_adapter(configuration, operation, settings):
         adapter = adapter_for(configuration)
     except frappe.ValidationError:
         raise ProviderError("provider_unavailable") from None
-    if operation not in adapter.capabilities:
+    if operation not in adapter.capabilities or operation not in LEGACY_WORKER_OPERATIONS:
         raise ProviderError("unsupported_operation")
     adapter.validate_configuration()
     return adapter
 
 
-def route(company, operation):
+def route(company, operation, *, channel=None, currency=None, amount=None):
     settings = settings_for_work()
     configs = frappe.get_all(
         CONFIG,
@@ -137,18 +157,40 @@ def route(company, operation):
             "enabled": 1,
             "environment": settings.environment,
         },
-        fields=["name", "enabled_operations", "routing_priority"],
+        fields=[
+            "name",
+            "enabled_operations",
+            "routing_priority",
+            "currency",
+            "payment_channels",
+            "minimum_amount",
+            "maximum_amount",
+        ],
     )
     rules = frappe.get_all(
         RULE,
         filters={"company": company, "operation": operation, "enabled": 1},
-        fields=["configuration", "priority"],
+        fields=["configuration", "priority", "payment_channel", "currency"],
     )
-    priorities = {rule.configuration: rule.priority for rule in rules}
+    priorities = {}
+    for rule in rules:
+        if (rule.payment_channel and rule.payment_channel != channel) or (
+            rule.currency and rule.currency != currency
+        ):
+            continue
+        # For each merchant choose its most specific rule, then its lowest priority number.
+        specificity = bool(rule.payment_channel) + bool(rule.currency)
+        rank = (-specificity, rule.priority)
+        if rule.configuration not in priorities or rank < priorities[rule.configuration]:
+            priorities[rule.configuration] = rank
     ranked = sorted(
-        (priorities.get(row.name, row.routing_priority), row.name)
+        (priorities[row.name][1] if rules else row.routing_priority, row.name)
         for row in configs
-        if operation in (row.enabled_operations or "").splitlines() and (not rules or row.name in priorities)
+        if operation in (row.enabled_operations or "").splitlines()
+        and (not rules or row.name in priorities)
+        and (not currency or row.currency == currency)
+        and (channel in row.payment_channels.splitlines() if row.payment_channels else not channel)
+        and (amount is None or eligible_amount(row, amount))
     )
     if not ranked:
         raise ProviderError("no_route")
@@ -156,3 +198,10 @@ def route(company, operation):
         raise ProviderError("ambiguous_route")
     configuration = frappe.get_doc(CONFIG, ranked[0][1])
     return configuration, active_adapter(configuration, operation, settings)
+
+
+def eligible_amount(configuration, amount):
+    value = money(amount)
+    minimum = money(configuration.minimum_amount or 0, positive=False)
+    maximum = money(configuration.maximum_amount or 0, positive=False)
+    return value >= minimum and (not maximum or value <= maximum)

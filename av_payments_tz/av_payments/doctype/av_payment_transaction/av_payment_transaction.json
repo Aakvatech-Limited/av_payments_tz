@@ -39,7 +39,13 @@
     "completed_at",
     "last_error",
     "reconciliation_status",
-    "payment_entry"
+    "payment_entry",
+    "evidence_section",
+    "provider_verification_status",
+    "bank_settlement_status",
+    "evidence_column",
+    "accounting_status",
+    "payment_channel"
   ],
   "fields": [
     {
@@ -292,6 +298,43 @@
       "label": "Payment Entry",
       "options": "Payment Entry",
       "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "evidence_section",
+      "fieldtype": "Section Break",
+      "label": "Financial Evidence",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "provider_verification_status",
+      "label": "Provider Verification",
+      "fieldtype": "Select",
+      "options": "\nUnverified\nPartially Verified\nVerified\nException",
+      "read_only": 1
+    },
+    {
+      "fieldname": "bank_settlement_status",
+      "label": "Bank Settlement",
+      "fieldtype": "Select",
+      "options": "\nNot Established\nAwaiting Settlement\nPartially Settled\nSettled\nException",
+      "read_only": 1
+    },
+    {
+      "fieldname": "evidence_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "accounting_status",
+      "label": "Accounting Status",
+      "fieldtype": "Select",
+      "options": "\nUnposted\nPosted\nReversed",
+      "read_only": 1
+    },
+    {
+      "fieldname": "payment_channel",
+      "label": "Payment Channel",
+      "fieldtype": "Data",
       "read_only": 1
     }
   ],

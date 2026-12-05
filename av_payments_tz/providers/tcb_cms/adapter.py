@@ -99,7 +99,7 @@ class TCBCMS(Adapter):
                 number = int(value)
                 if number != float(value) or not 1 <= number <= limit:
                     raise ValueError
-            except (ValueError, TypeError, OverflowError):
+            except ValueError, TypeError, OverflowError:
                 raise ProviderError("invalid_" + field) from None
             values.append(number)
         return tuple(values)
@@ -152,14 +152,10 @@ class TCBCMS(Adapter):
         partner = row.get_password("partner_code", raise_exception=False)
         if not partner:
             raise ProviderError("partner_code_required")
-        if not re.fullmatch(r"[0-9]{1,30}", row.profile_id) and not re.fullmatch(
-            r"[0-9]{1,30}", partner
-        ):
+        if not re.fullmatch(r"[0-9]{1,30}", row.profile_id) and not re.fullmatch(r"[0-9]{1,30}", partner):
             raise ProviderError("invalid_partner_account_code")
         if previous and not re.fullmatch(r"[0-9]{1,30}", row.profile_id):
-            old_partner = previous.tcb_cms_settings[0].get_password(
-                "partner_code", raise_exception=False
-            )
+            old_partner = previous.tcb_cms_settings[0].get_password("partner_code", raise_exception=False)
             if partner != old_partner:
                 raise ProviderError("tcb_used_profile_cannot_change")
         for operation in (self.configuration.enabled_operations or "").splitlines():
@@ -313,7 +309,8 @@ class TCBCMS(Adapter):
                 self.diagnostics["exception_type"] = type(error).__name__
                 self.diagnostics["exception_detail"] = code
             raise ProviderError(
-                code, retryable=code == "connect_timeout" or not mutating,
+                code,
+                retryable=code == "connect_timeout" or not mutating,
                 uncertain=mutating and code != "connect_timeout",
             ) from None
         except ValueError, TypeError:

@@ -95,11 +95,13 @@ def match_collection(doc, row):
     if total > expected or (doc.payment_option == "Exact" and total != expected):
         if doc.status == "Pending":
             transition(doc, "Review")
+        doc.provider_verification_status = "Exception"
         doc.last_error = "settlement_amount_mismatch"
         doc.save(ignore_permissions=True)
         return "Manual Review", "Bank amount does not match the collection terms."
 
     doc.settled_amount = str(total)
+    doc.provider_verification_status = "Verified" if total == expected else "Partially Verified"
     if total == expected:
         transition(doc, "Succeeded")
         doc.reconciliation_status = "Reconciled"
@@ -127,4 +129,5 @@ def payment_entry_cancelled(doc, method=None):
                 finished_at=now_datetime(),
             )
             collection.payment_entry = None
+            collection.accounting_status = "Reversed"
             collection.save(ignore_permissions=True)
