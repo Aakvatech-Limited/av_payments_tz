@@ -322,7 +322,12 @@ def verify_channel_routing(cfg):
     checks = TestCase()
     cfg.update({"payment_channels": "test_wallet\ntest_bank", "minimum_amount": 50, "maximum_amount": 100})
     cfg.save()
-    rule_values = {"company": cfg.company, "configuration": cfg.name, "operation": CREATE}
+    rule_values = {
+        "company": cfg.company,
+        "configuration": cfg.name,
+        "operation": CREATE,
+        "currency": cfg.currency,
+    }
     wallet = api.new_document(RULE, payment_channel="test_wallet", **rule_values)
     bank = api.new_document(RULE, payment_channel="test_bank", **rule_values)
     assert wallet.route_key != bank.route_key
