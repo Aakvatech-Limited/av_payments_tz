@@ -119,7 +119,11 @@ def validate_route(doc):
         frappe.throw("The channel must be enabled on the provider configuration.")
     if doc.currency and doc.currency != configuration.currency:
         frappe.throw("The route currency must match the provider configuration.")
-    doc.route_key = key(doc.company, doc.operation, doc.configuration)
+    identity = (doc.company, doc.operation, doc.configuration)
+    if doc.payment_channel or doc.currency:
+        # Retain unscoped keys so existing TCB rules can be saved without migration.
+        identity += (doc.payment_channel or "", doc.currency or "")
+    doc.route_key = key(*identity)
 
 
 def settings_for_work():
@@ -154,8 +158,13 @@ def route(company, operation, *, channel=None, currency=None, amount=None):
             "environment": settings.environment,
         },
         fields=[
-            "name", "enabled_operations", "routing_priority", "currency",
-            "payment_channels", "minimum_amount", "maximum_amount",
+            "name",
+            "enabled_operations",
+            "routing_priority",
+            "currency",
+            "payment_channels",
+            "minimum_amount",
+            "maximum_amount",
         ],
     )
     rules = frappe.get_all(
@@ -163,20 +172,24 @@ def route(company, operation, *, channel=None, currency=None, amount=None):
         filters={"company": company, "operation": operation, "enabled": 1},
         fields=["configuration", "priority", "payment_channel", "currency"],
     )
-    priorities = {
-        rule.configuration: rule.priority
-        for rule in rules
-        if (not rule.payment_channel or rule.payment_channel == channel)
-        and (not rule.currency or rule.currency == currency)
-    }
+    priorities = {}
+    for rule in rules:
+        if (rule.payment_channel and rule.payment_channel != channel) or (
+            rule.currency and rule.currency != currency
+        ):
+            continue
+        # For each merchant choose its most specific rule, then its lowest priority number.
+        specificity = bool(rule.payment_channel) + bool(rule.currency)
+        rank = (-specificity, rule.priority)
+        if rule.configuration not in priorities or rank < priorities[rule.configuration]:
+            priorities[rule.configuration] = rank
     ranked = sorted(
-        (priorities.get(row.name, row.routing_priority), row.name)
+        (priorities[row.name][1] if rules else row.routing_priority, row.name)
         for row in configs
         if operation in (row.enabled_operations or "").splitlines()
         and (not rules or row.name in priorities)
         and (not currency or row.currency == currency)
-        and (not row.payment_channels or channel in row.payment_channels.splitlines())
-        and (not channel or channel in (row.payment_channels or "").splitlines())
+        and (channel in row.payment_channels.splitlines() if row.payment_channels else not channel)
         and (amount is None or eligible_amount(row, amount))
     )
     if not ranked:
