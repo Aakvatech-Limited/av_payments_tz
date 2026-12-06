@@ -2,19 +2,24 @@
 
 import frappe
 from erpnext.accounts.doctype.payment_request.payment_request import get_amount
+from frappe.utils import now_datetime, validate_email_address
 
 from av_payments_tz.core.access import ADMIN, OPERATOR, require_company, require_role
-from av_payments_tz.core.configuration import SETTINGS, TRANSACTION
-from av_payments_tz.core.contracts import CREATE, ProviderError, money
+from av_payments_tz.core.configuration import CONFIG, SETTINGS, TRANSACTION
+from av_payments_tz.core.contracts import CHECKOUT, CREATE, ProviderError, money
 from av_payments_tz.core.lifecycle import key
 
 PAYMENT_REQUEST = "Payment Request"
 SOURCES = ("Sales Invoice", "Sales Order")
 
 
-def enabled():
+def enabled(*, hosted=False):
     settings = frappe.get_single(SETTINGS)
-    return bool(settings.enabled and settings.enable_native_payment_requests)
+    return bool(
+        settings.enabled
+        and settings.enable_native_payment_requests
+        and (not hosted or settings.enable_hosted_checkout)
+    )
 
 
 def check_access(request):
@@ -75,7 +80,7 @@ def get_collection(request, *, for_update=False):
     if doc.payment_request != request.name:
         frappe.throw("This request identifier is already in use.")
     reference = None
-    if doc.status == "Pending" and supported_request(request):
+    if doc.operation != CHECKOUT and doc.status == "Pending" and supported_request(request):
         source = frappe.get_doc(request.reference_doctype, request.reference_name)
         source.check_permission("read")
         try:
@@ -87,6 +92,7 @@ def get_collection(request, *, for_update=False):
         "name": doc.name,
         "status": doc.status,
         "reference": reference,
+        "hosted_checkout": doc.operation == CHECKOUT,
         "amount": doc.amount,
         "currency": doc.currency,
     }
@@ -98,12 +104,22 @@ def get_action(name):
     check_access(request)
     return {
         "can_queue": bool(enabled() and supported_request(request)),
+        "can_checkout": bool(enabled(hosted=True) and supported_request(request)),
         "collection": get_collection(request),
     }
 
 
 @frappe.whitelist(methods=["POST"])
 def queue_reference(name, mobile):
+    return queue_native(name, mobile, CREATE)
+
+
+@frappe.whitelist(methods=["POST"])
+def queue_checkout(name, mobile):
+    return queue_native(name, mobile, CHECKOUT)
+
+
+def queue_native(name, mobile, operation):
     from av_payments_tz.core.api import queue_collection
 
     request = frappe.get_doc(PAYMENT_REQUEST, name, for_update=True)
@@ -111,8 +127,10 @@ def queue_reference(name, mobile):
     existing = get_collection(request, for_update=True)
     if existing:
         return existing
-    if not enabled():
-        frappe.throw("Enable Native Payment Requests in AV Payments Settings.")
+    if not enabled(hosted=operation == CHECKOUT):
+        frappe.throw(
+            "Enable Native Payment Requests and the selected collection operation in AV Payments Settings."
+        )
     if not supported_request(request):
         frappe.throw("Select a submitted inward Payment Request with no payment gateway.")
     source = frappe.get_doc(request.reference_doctype, request.reference_name, for_update=True)
@@ -121,6 +139,8 @@ def queue_reference(name, mobile):
         amount = eligible_amount(request, source)
     except ProviderError as error:
         frappe.throw(f"The Payment Request cannot be collected ({error.code}).")
+    if operation == CHECKOUT and not validate_email_address(request.email_to or ""):
+        frappe.throw("Set the payer email on the Payment Request before queuing checkout.")
     return queue_collection(
         request.company,
         key(PAYMENT_REQUEST, request.name),
@@ -132,6 +152,7 @@ def queue_reference(name, mobile):
         sales_invoice=source.name if source.doctype == "Sales Invoice" else None,
         sales_order=source.name if source.doctype == "Sales Order" else None,
         native_request=request.name,
+        operation=operation,
     )
 
 
@@ -146,3 +167,44 @@ def guard_cancel(doc, method=None):
         for_update=True,
     ):
         frappe.throw("Resolve the active AV collection before cancelling this Payment Request.")
+
+
+def checkout_context(name):
+    from av_payments_tz.core.api import checked_adapter
+
+    request = frappe.get_doc(PAYMENT_REQUEST, name)
+    check_access(request)
+    if not enabled(hosted=True):
+        frappe.throw("Hosted checkout is disabled.")
+    doc = frappe.get_doc(TRANSACTION, transaction_key(request))
+    doc.check_permission("read")
+    if doc.payment_request != request.name or doc.operation != CHECKOUT:
+        frappe.throw("No hosted checkout is linked to this Payment Request.")
+    frappe.get_doc(request.reference_doctype, request.reference_name).check_permission("read")
+    adapter = checked_adapter(frappe.get_doc(CONFIG, doc.configuration), CHECKOUT)
+    return request, doc, adapter
+
+
+@frappe.whitelist(methods=["POST"])
+def checkout_link(name):
+    request, doc, adapter = checkout_context(name)
+    if doc.status != "Pending" or not doc.checkout_expires_at or doc.checkout_expires_at <= now_datetime():
+        frappe.throw("The checkout link is unavailable or expired.")
+    source = frappe.get_doc(request.reference_doctype, request.reference_name)
+    try:
+        if eligible_amount(request, source) != money(doc.amount):
+            raise ProviderError("payment_request_amount_changed")
+        return adapter.validate_checkout_url(doc.get_password("checkout_url"))
+    except ProviderError as error:
+        frappe.throw(f"The checkout link is unavailable ({error.code}).")
+
+
+@frappe.whitelist(methods=["POST"])
+def checkout_status(name):
+    _, doc, adapter = checkout_context(name)
+    if doc.status not in ("Pending", "Review"):
+        frappe.throw("The checkout has no provider result to verify.")
+    try:
+        return adapter.query_status(doc.reference, money(doc.amount))
+    except ProviderError as error:
+        frappe.throw(f"Unable to verify provider status ({error.code}).")

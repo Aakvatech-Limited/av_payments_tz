@@ -3,9 +3,9 @@ import re
 import frappe
 
 from av_payments_tz.core.access import require_company
-from av_payments_tz.core.contracts import CREATE, LEGACY_WORKER_OPERATIONS, ProviderError, money
+from av_payments_tz.core.contracts import CREATE, WORKER_OPERATIONS, ProviderError, money
 from av_payments_tz.core.lifecycle import key
-from av_payments_tz.core.registry import ADAPTERS, adapter_for, configured_operations
+from av_payments_tz.core.registry import ADAPTERS, PROVIDER_CATALOG, adapter_for, configured_operations
 
 CONFIG = "AV Payment Provider Configuration"
 RULE = "AV Payment Routing Rule"
@@ -36,9 +36,11 @@ def validate_settings(doc):
 
 def validate_provider(doc):
     adapter = ADAPTERS.get(doc.adapter)
-    if not adapter or doc.provider_code != doc.adapter:
-        frappe.throw("Select an installed provider adapter.")
-    doc.capabilities = "\n".join(sorted(adapter.capabilities))
+    if doc.provider_code != doc.adapter or doc.adapter not in PROVIDER_CATALOG:
+        frappe.throw("Select a registered payment provider.")
+    if not adapter and doc.enabled:
+        frappe.throw("Provider activation requires a verified adapter.")
+    doc.capabilities = "\n".join(sorted(adapter.capabilities)) if adapter else ""
 
 
 def validate_configuration(doc):
@@ -82,9 +84,18 @@ def validate_configuration(doc):
                     "Create a new configuration to change the identity or ledger mapping of a used route."
                 )
 
-    adapter = adapter_for(doc, require_enabled=False)
     operations = configured_operations(doc)
-    if not operations or not operations <= adapter.capabilities & LEGACY_WORKER_OPERATIONS:
+    if doc.provider == "azampay":
+        if doc.enabled or doc.receive_notifications:
+            frappe.throw("AzamPay is available for merchant onboarding only.")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", doc.merchant_id or ""):
+            frappe.throw("Enter the merchant identifier issued by AzamPay.")
+        doc.enabled_operations = ""
+        return
+    adapter = adapter_for(doc, require_enabled=False)
+    if (
+        (doc.enabled or doc.provider == "tcb_cms") and not operations
+    ) or not operations <= adapter.capabilities & WORKER_OPERATIONS:
         frappe.throw("Select operations supported by the provider adapter.")
     if doc.receive_notifications:
         if not adapter.supports_notification or CREATE not in operations:
@@ -142,7 +153,7 @@ def active_adapter(configuration, operation, settings):
         adapter = adapter_for(configuration)
     except frappe.ValidationError:
         raise ProviderError("provider_unavailable") from None
-    if operation not in adapter.capabilities or operation not in LEGACY_WORKER_OPERATIONS:
+    if operation not in adapter.capabilities or operation not in WORKER_OPERATIONS:
         raise ProviderError("unsupported_operation")
     adapter.validate_configuration()
     return adapter

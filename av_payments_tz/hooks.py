@@ -36,6 +36,7 @@ _company_records = (
     "AV Payment Provider Configuration",
     "AV Payment Routing Rule",
     "AV Payment Transaction",
+    "AV Supplier Disbursement",
     "AV Payment Attempt",
     "AV Payment Event",
     "AV Payment Reconciliation Run",

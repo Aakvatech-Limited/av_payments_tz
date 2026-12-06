@@ -12,10 +12,20 @@ from av_payments_tz.core.configuration import (
     active_adapter,
     settings_for_work,
 )
-from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, Collection, ProviderError, money
+from av_payments_tz.core.contracts import (
+    CANCEL,
+    CHECKOUT,
+    CREATE,
+    RECONCILE,
+    Collection,
+    HostedCheckout,
+    ProviderError,
+    money,
+)
 from av_payments_tz.core.lifecycle import key, retry_delay, transition
 from av_payments_tz.core.payment_request import PAYMENT_REQUEST, SOURCES, eligible_amount
 from av_payments_tz.core.reconciliation import import_settlements
+from av_payments_tz.providers.selcom.adapter import CHECKOUT_MINUTES
 
 LEASE = timedelta(minutes=40)
 
@@ -61,7 +71,7 @@ def process(doctype, name):
     if doc.status != "Queued" or doc.next_attempt > now_datetime():
         return
     operation = doc.operation if is_collection else RECONCILE
-    if operation == CREATE and request:
+    if operation in (CREATE, CHECKOUT) and request:
         try:
             if source is None or eligible_amount(request, source) != money(doc.amount):
                 raise ProviderError("payment_request_amount_changed")
@@ -82,8 +92,10 @@ def process(doctype, name):
     configuration = frappe.get_doc(CONFIG, doc.configuration)
     try:
         settings = settings_for_work()
-        if operation == CREATE and request and not settings.enable_native_payment_requests:
+        if operation in (CREATE, CHECKOUT) and request and not settings.enable_native_payment_requests:
             raise ProviderError("native_payment_requests_disabled")
+        if operation == CHECKOUT and (not request or not settings.enable_hosted_checkout):
+            raise ProviderError("hosted_checkout_disabled")
         adapter = active_adapter(configuration, operation, settings)
     except ProviderError as error:
         doc.last_error = error.code
@@ -121,7 +133,7 @@ def process(doctype, name):
     # Persist the claim before calling the bank. A lost worker must never replay a bank-side mutation.
     frappe.db.commit()
     try:
-        result = perform(adapter, operation, doc)
+        result = perform(adapter, operation, doc, request=request)
         error = None
     except ProviderError as failure:
         result, error = None, failure
@@ -142,7 +154,10 @@ def process(doctype, name):
     if error:
         failed(doc, operation, attempt_no, settings, error)
     elif is_collection:
-        transition(doc, "Pending" if operation == CREATE else "Cancelled")
+        transition(doc, "Pending" if operation in (CREATE, CHECKOUT) else "Cancelled")
+        if operation == CHECKOUT:
+            doc.checkout_url = result
+            doc.checkout_expires_at = doc.submitted_at + timedelta(minutes=CHECKOUT_MINUTES)
         doc.last_error = None
     else:
         doc.status = "Completed"
@@ -155,7 +170,13 @@ def process(doctype, name):
         alert(settings, doc, operation)
 
 
-def perform(adapter, operation, doc):
+def perform(adapter, operation, doc, *, request=None):
+    if operation == CHECKOUT:
+        return adapter.create_checkout(
+            HostedCheckout(
+                doc.reference, doc.payer_name, request.email_to, doc.mobile, money(doc.amount), doc.currency
+            )
+        )
     if operation == CREATE:
         return adapter.initiate(
             Collection(
@@ -209,7 +230,7 @@ def circuit_open(configuration, threshold):
         ATTEMPT,
         filters={
             "configuration": configuration,
-            "operation": ["in", [CREATE, CANCEL, RECONCILE]],
+            "operation": ["in", [CREATE, CANCEL, RECONCILE, CHECKOUT]],
             "finished_at": [">=", now_datetime() - timedelta(minutes=15)],
             "outcome": ["in", ["Completed", "Failed"]],
         },
@@ -235,6 +256,8 @@ def circuit_open(configuration, threshold):
             "http_502",
             "http_503",
             "http_504",
+            "selcom_transport_error",
+            "selcom_http_error",
         }
         for row in recent
     )

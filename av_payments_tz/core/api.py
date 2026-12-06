@@ -21,6 +21,7 @@ from av_payments_tz.core.configuration import (
 )
 from av_payments_tz.core.contracts import (
     CANCEL,
+    CHECKOUT,
     CREATE,
     RECONCILE,
     RECONCILIATION_PREVIEW,
@@ -103,6 +104,7 @@ def queue_collection(
     currency=None,
     native_request=None,
     sales_order=None,
+    operation=CREATE,
 ):
     require_role(ADMIN, OPERATOR)
     require_company(company)
@@ -133,6 +135,8 @@ def queue_collection(
         fingerprint = key(fingerprint, payment_channel, currency)
     if native_request:
         fingerprint = key(fingerprint, native_request, sales_order)
+    if operation == CHECKOUT:
+        fingerprint = key(fingerprint, CHECKOUT)
     existing = frappe.db.exists(TRANSACTION, request_key)
     if existing:
         return existing_request(existing, fingerprint)
@@ -140,7 +144,7 @@ def queue_collection(
         frappe.throw("The expiry date must be today or later.")
     try:
         configuration, adapter = route(
-            company, CREATE, channel=payment_channel, currency=currency, amount=amount
+            company, operation, channel=payment_channel, currency=currency, amount=amount
         )
     except ProviderError as error:
         frappe.throw(f"Unable to route this collection ({error.code}).")
@@ -212,7 +216,7 @@ def queue_collection(
             payment_request=native_request,
             payment_option=payment_option,
             expires_on=expires_on,
-            operation=CREATE,
+            operation=operation,
             next_attempt=now_datetime(),
             reconciliation_status="Unreconciled",
             payment_channel=payment_channel,
@@ -387,7 +391,11 @@ def resolve_settlement_exception(name, resolution):
 def record_bank_reference_outcome(name, bank_outcome, evidence):
     """Resolve uncertain mutations only after an operator obtains a response from the bank."""
     doc = load_for_action(TRANSACTION, name, roles=(ADMIN,))
-    if doc.status != "Review" or doc.last_error in ("settlement_amount_mismatch", "safe_retries_exhausted"):
+    if (
+        doc.operation == CHECKOUT
+        or doc.status != "Review"
+        or doc.last_error in ("settlement_amount_mismatch", "safe_retries_exhausted")
+    ):
         frappe.throw("This collection does not have an indeterminate bank reference result.")
     if bank_outcome not in ("Pending", "Cancelled", "Failed"):
         frappe.throw("Select the outcome confirmed by the bank.")

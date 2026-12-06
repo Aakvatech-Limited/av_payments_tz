@@ -1,0 +1,14 @@
+{
+  "doctype": "Number Card",
+  "name": "AV Supplier Disbursements Pending Approval",
+  "module": "AV Payments",
+  "label": "AV Supplier Disbursements Pending Approval",
+  "type": "Document Type",
+  "document_type": "AV Supplier Disbursement",
+  "function": "Count",
+  "filters_json": "[[\"status\", \"=\", \"Pending Approval\"]]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "show_percentage_stats": 0
+}

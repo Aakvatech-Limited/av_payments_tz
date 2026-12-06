@@ -1,8 +1,14 @@
 import frappe
 
+from av_payments_tz.providers.selcom.adapter import Selcom
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 
-ADAPTERS = {"tcb_cms": TCBCMS}
+PROVIDER_CATALOG = {
+    "tcb_cms": ("TCB CMS", "Bank"),
+    "selcom": ("Selcom", "Aggregator"),
+    "azampay": ("AzamPay", "Aggregator"),
+}
+ADAPTERS = {"tcb_cms": TCBCMS, "selcom": Selcom}
 
 
 def adapter_for(configuration, *, require_enabled=True):

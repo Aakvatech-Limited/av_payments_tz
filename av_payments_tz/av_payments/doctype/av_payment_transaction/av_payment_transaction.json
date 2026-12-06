@@ -28,6 +28,8 @@
     "sales_invoice",
     "sales_order",
     "payment_request",
+    "checkout_url",
+    "checkout_expires_at",
     "processing_tab",
     "queue_section",
     "operation",
@@ -223,7 +225,7 @@
       "fieldname": "operation",
       "fieldtype": "Select",
       "label": "Operation",
-      "options": "Create Reference\nCancel Reference\nReconcile",
+      "options": "Create Reference\nCancel Reference\nReconcile\nInitiate Checkout",
       "reqd": 1,
       "read_only": 1
     },
@@ -309,6 +311,19 @@
       "options": "Payment Request",
       "read_only": 1,
       "search_index": 1
+    },
+    {
+      "fieldname": "checkout_url",
+      "fieldtype": "Password",
+      "label": "Hosted Checkout URL",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "checkout_expires_at",
+      "fieldtype": "Datetime",
+      "label": "Checkout Expires At",
+      "read_only": 1
     },
     {
       "fieldname": "payment_entry",

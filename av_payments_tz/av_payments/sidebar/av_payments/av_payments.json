@@ -32,6 +32,13 @@
     },
     {
       "type": "Link",
+      "label": "Supplier Disbursements",
+      "link_type": "DocType",
+      "link_to": "AV Supplier Disbursement",
+      "child": 1
+    },
+    {
+      "type": "Link",
       "label": "Reconciliation Runs",
       "link_type": "DocType",
       "link_to": "AV Payment Reconciliation Run",

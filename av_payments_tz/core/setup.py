@@ -1,18 +1,18 @@
 import frappe
 
-from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE
+from av_payments_tz.core.registry import PROVIDER_CATALOG
 
 
 def install():
-    if not frappe.db.exists("AV Payment Provider", "tcb_cms"):
-        frappe.get_doc(
-            {
-                "doctype": "AV Payment Provider",
-                "provider_code": "tcb_cms",
-                "provider_name": "TCB CMS",
-                "provider_type": "Bank",
-                "adapter": "tcb_cms",
-                "enabled": 1,
-                "capabilities": "\n".join((CREATE, CANCEL, RECONCILE)),
-            }
-        ).insert(ignore_permissions=True)
+    for code, (name, category) in PROVIDER_CATALOG.items():
+        if not frappe.db.exists("AV Payment Provider", code):
+            frappe.get_doc(
+                {
+                    "doctype": "AV Payment Provider",
+                    "provider_code": code,
+                    "provider_name": name,
+                    "provider_type": category,
+                    "adapter": code,
+                    "enabled": code == "tcb_cms",
+                }
+            ).insert(ignore_permissions=True)

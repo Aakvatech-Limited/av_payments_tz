@@ -22,7 +22,7 @@
     {
       "type": "Card Break",
       "label": "Operations",
-      "link_count": 2
+      "link_count": 3
     },
     {
       "type": "Link",
@@ -35,6 +35,12 @@
       "label": "Reconciliation Runs",
       "link_type": "DocType",
       "link_to": "AV Payment Reconciliation Run"
+    },
+    {
+      "type": "Link",
+      "label": "Supplier Disbursements",
+      "link_type": "DocType",
+      "link_to": "AV Supplier Disbursement"
     },
     {
       "type": "Card Break",
@@ -89,7 +95,7 @@
       "link_to": "AV Payment Routing Rule"
     }
   ],
-  "content": "[{\"id\": \"avPay00000\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Pending\", \"col\": 4}}, {\"id\": \"avPay00001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Failed or In Review\", \"col\": 4}}, {\"id\": \"avPay00002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Unreconciled\", \"col\": 4}}, {\"id\": \"avPay00003\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collections by Status\", \"col\": 6}}, {\"id\": \"avPay00004\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collected TZS by Provider\", \"col\": 6}}, {\"id\": \"avPay00005\", \"type\": \"card\", \"data\": {\"card_name\": \"Operations\", \"col\": 4}}, {\"id\": \"avPay00006\", \"type\": \"card\", \"data\": {\"card_name\": \"Exceptions and Audit\", \"col\": 4}}, {\"id\": \"avPay00007\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4}}]",
+  "content": "[{\"id\": \"avPay00000\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Pending\", \"col\": 3}}, {\"id\": \"avPay00001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Failed or In Review\", \"col\": 3}}, {\"id\": \"avPay00002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Collections Unreconciled\", \"col\": 3}}, {\"id\": \"avPay00008\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"AV Supplier Disbursements Pending Approval\", \"col\": 3}}, {\"id\": \"avPay00003\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collections by Status\", \"col\": 6}}, {\"id\": \"avPay00004\", \"type\": \"chart\", \"data\": {\"chart_name\": \"AV Collected TZS by Provider\", \"col\": 6}}, {\"id\": \"avPay00005\", \"type\": \"card\", \"data\": {\"card_name\": \"Operations\", \"col\": 4}}, {\"id\": \"avPay00006\", \"type\": \"card\", \"data\": {\"card_name\": \"Exceptions and Audit\", \"col\": 4}}, {\"id\": \"avPay00007\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4}}]",
   "number_cards": [
     {
       "number_card_name": "AV Collections Pending",
@@ -102,6 +108,10 @@
     {
       "number_card_name": "AV Collections Unreconciled",
       "label": "AV Collections Unreconciled"
+    },
+    {
+      "number_card_name": "AV Supplier Disbursements Pending Approval",
+      "label": "AV Supplier Disbursements Pending Approval"
     }
   ],
   "charts": [

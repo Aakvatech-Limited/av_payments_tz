@@ -33,7 +33,12 @@
     "previous_token_valid_until",
     "provider_settings_tab",
     "tcb_section",
-    "tcb_cms_settings"
+    "tcb_cms_settings",
+    "merchant_section",
+    "merchant_id",
+    "selcom_api_host",
+    "selcom_api_key",
+    "selcom_api_secret"
   ],
   "fields": [
     {
@@ -96,7 +101,6 @@
       "fieldname": "enabled_operations",
       "fieldtype": "Small Text",
       "label": "Enabled Operations",
-      "reqd": 1,
       "default": "Create Reference\nCancel Reference\nReconcile",
       "description": "One capability per line. Use the provider’s registered operation names."
     },
@@ -213,13 +217,44 @@
       "fieldname": "tcb_section",
       "fieldtype": "Section Break",
       "label": "TCB CMS",
-      "collapsible": 0
+      "collapsible": 0,
+      "depends_on": "eval:doc.provider == 'tcb_cms'"
     },
     {
       "fieldname": "tcb_cms_settings",
       "fieldtype": "Table",
       "label": "Tcb Cms Settings",
       "options": "AV TCB CMS Settings"
+    },
+    {
+      "fieldname": "merchant_section",
+      "fieldtype": "Section Break",
+      "label": "Merchant Onboarding",
+      "depends_on": "eval:doc.provider == 'selcom' || doc.provider == 'azampay'"
+    },
+    {
+      "fieldname": "merchant_id",
+      "fieldtype": "Data",
+      "label": "Merchant ID",
+      "description": "Provider-issued sandbox or production merchant identifier."
+    },
+    {
+      "fieldname": "selcom_api_host",
+      "fieldtype": "Data",
+      "label": "Selcom Sandbox API Host",
+      "depends_on": "eval:doc.provider == 'selcom'"
+    },
+    {
+      "fieldname": "selcom_api_key",
+      "fieldtype": "Password",
+      "label": "Selcom API Key",
+      "depends_on": "eval:doc.provider == 'selcom'"
+    },
+    {
+      "fieldname": "selcom_api_secret",
+      "fieldtype": "Password",
+      "label": "Selcom API Secret",
+      "depends_on": "eval:doc.provider == 'selcom'"
     }
   ],
   "permissions": [
