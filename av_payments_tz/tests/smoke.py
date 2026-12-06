@@ -635,6 +635,23 @@ def verify_supplier_staging(cfg, operator, service, price_list):
     doc = frappe.get_doc(disbursement.DISBURSEMENT, name)
     assert doc.amount == 100 and doc.prepared_by == operator and doc.approved_by == "Administrator"
     assert doc.instruction_digest and doc.bank_account == bank.name
+    invoice.reload()
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "available after AV payout reservations"):
+        disbursement.check_unreserved_balance(invoice, disbursement.money("0.01"))
+    assert disbursement.approve(name) == "Approved"
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "release reason"):
+        disbursement.release(name, "")
+    assert disbursement.release(name, "Supplier payment instruction withdrawn") == "Released"
+    assert disbursement.release(name, "Repeated release request") == "Released"
+    doc.reload()
+    assert doc.released_by == "Administrator" and doc.released_at
+    assert doc.release_reason == "Supplier payment instruction withdrawn"
+    assert doc.approved_by == "Administrator"
+    disbursement.check_unreserved_balance(invoice, disbursement.money("100"))
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "released instruction cannot be approved"):
+        disbursement.approve(name)
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "instruction was released"):
+        disbursement.prepare(request.name, bank.name)
 
 
 def verify_flow():
