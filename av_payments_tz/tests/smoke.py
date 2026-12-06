@@ -1,7 +1,9 @@
 """Bench tests for a disposable ERPNext site with allow_tests enabled."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from secrets import randbelow
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -307,10 +309,7 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
         first, second = enqueue.call_args_list
         assert first.kwargs["job_id"] == second.kwargs["job_id"]
         assert first.kwargs["deduplicate"] and first.kwargs["enqueue_after_commit"]
-    with patch.object(TCBCMS, "post", return_value=rows) as post:
-        jobs.process(RUN, run)
-        jobs.process(RUN, run)
-    post.assert_called_once()
+    verify_parallel_reconciliation(run, rows)
     assert frappe.db.get_value(RUN, run, "status") == "Completed"
     assert frappe.db.get_value(RUN, run, "attempt_count") == 2
     assert frappe.get_all(
@@ -319,6 +318,40 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
     assert frappe.db.count(ITEM, {"configuration": cfg.name}) == original_count
     with checks.assertRaises(frappe.ValidationError):
         api.retry_reconciliation(run)
+
+
+def verify_parallel_reconciliation(run, rows):
+    site, sites_path = frappe.local.site, frappe.local.sites_path
+    request_started = Event()
+    release_request = Event()
+    frappe.db.commit()
+
+    def run_worker():
+        frappe.init(site, sites_path=sites_path)
+        try:
+            frappe.connect()
+            frappe.conf.tcb_cms_sandbox_hosts = ["tcb.example"]
+            jobs.process(RUN, run)
+            frappe.db.commit()
+        finally:
+            frappe.destroy()
+
+    def respond(*args, **kwargs):
+        request_started.set()
+        if not release_request.wait(timeout=15):
+            raise AssertionError("The competing worker did not finish while the provider request was open")
+        return rows
+
+    with patch.object(TCBCMS, "post", side_effect=respond) as post, ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(run_worker)
+        try:
+            assert request_started.wait(timeout=15), "The first worker did not send a provider request"
+            pool.submit(run_worker).result(timeout=10)
+        finally:
+            release_request.set()
+        first.result(timeout=10)
+        post.assert_called_once()
+    frappe.db.commit()
 
 
 def verify_channel_routing(cfg):
