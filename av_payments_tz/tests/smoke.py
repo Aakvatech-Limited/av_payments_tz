@@ -1,17 +1,20 @@
 """Bench tests for a disposable ERPNext site with allow_tests enabled."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from secrets import randbelow
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
 import frappe
+from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
 from frappe.desk.doctype.number_card.number_card import get_result
 from frappe.utils import getdate, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-from av_payments_tz.core import analytics, api, jobs
+from av_payments_tz.core import analytics, api, jobs, payment_request
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR
 from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RULE, RUN, SETTINGS, TRANSACTION
 from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, RECONCILIATION_PREVIEW, ProviderError
@@ -51,6 +54,8 @@ def verify_install():
     assert {"api_host", "profile_id", "reference_prefix", "connect_timeout", "read_timeout"} <= visible
     assert all(field.fieldtype != "Password" for field in grid.fields if field.in_list_view)
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
+    assert not frappe.get_single(SETTINGS).enable_native_payment_requests
+    assert frappe.get_meta(TRANSACTION).get_field("payment_request").options == "Payment Request"
 
 
 def verify_legacy_evidence():
@@ -304,10 +309,7 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
         first, second = enqueue.call_args_list
         assert first.kwargs["job_id"] == second.kwargs["job_id"]
         assert first.kwargs["deduplicate"] and first.kwargs["enqueue_after_commit"]
-    with patch.object(TCBCMS, "post", return_value=rows) as post:
-        jobs.process(RUN, run)
-        jobs.process(RUN, run)
-    post.assert_called_once()
+    verify_parallel_reconciliation(run, rows)
     assert frappe.db.get_value(RUN, run, "status") == "Completed"
     assert frappe.db.get_value(RUN, run, "attempt_count") == 2
     assert frappe.get_all(
@@ -316,6 +318,40 @@ def verify_reconciliation_actions(cfg, other_cfg, operator, run, today, rows):
     assert frappe.db.count(ITEM, {"configuration": cfg.name}) == original_count
     with checks.assertRaises(frappe.ValidationError):
         api.retry_reconciliation(run)
+
+
+def verify_parallel_reconciliation(run, rows):
+    site, sites_path = frappe.local.site, frappe.local.sites_path
+    request_started = Event()
+    release_request = Event()
+    frappe.db.commit()
+
+    def run_worker():
+        frappe.init(site, sites_path=sites_path)
+        try:
+            frappe.connect()
+            frappe.conf.tcb_cms_sandbox_hosts = ["tcb.example"]
+            jobs.process(RUN, run)
+            frappe.db.commit()
+        finally:
+            frappe.destroy()
+
+    def respond(*args, **kwargs):
+        request_started.set()
+        if not release_request.wait(timeout=15):
+            raise AssertionError("The competing worker did not finish while the provider request was open")
+        return rows
+
+    with patch.object(TCBCMS, "post", side_effect=respond) as post, ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(run_worker)
+        try:
+            assert request_started.wait(timeout=15), "The first worker did not send a provider request"
+            pool.submit(run_worker).result(timeout=10)
+        finally:
+            release_request.set()
+        first.result(timeout=10)
+        post.assert_called_once()
+    frappe.db.commit()
 
 
 def verify_channel_routing(cfg):
@@ -363,6 +399,93 @@ def verify_channel_routing(cfg):
                 payment_channel=channel,
                 currency=currency,
             )
+
+
+def verify_native_payment_requests(cfg):
+    if not frappe.db.exists("Item Group", "All Item Groups"):
+        api.new_document("Item Group", item_group_name="All Item Groups", is_group=1)
+    if not frappe.db.exists("Item Group", "AV Test Services"):
+        api.new_document(
+            "Item Group", item_group_name="AV Test Services", parent_item_group="All Item Groups"
+        )
+    if not frappe.db.exists("UOM", "Nos"):
+        api.new_document("UOM", uom_name="Nos")
+    price_list = api.new_document(
+        "Price List", price_list_name=f"AV Sales {cfg.name}", currency="TZS", enabled=1, selling=1
+    )
+    party = api.new_document("Customer", customer_name=f"Native AV Payer {cfg.name}")
+    service = api.new_document(
+        "Item",
+        item_code=f"AV-SVC-{cfg.name}",
+        item_group="AV Test Services",
+        stock_uom="Nos",
+        is_stock_item=0,
+    )
+    sources = {}
+    for doctype in ("Sales Invoice", "Sales Order"):
+        source_fields = (
+            {"due_date": getdate()} if doctype == "Sales Invoice" else {"delivery_date": getdate()}
+        )
+        source = api.new_document(
+            doctype,
+            company=cfg.company,
+            customer=party.name,
+            currency="TZS",
+            conversion_rate=1,
+            selling_price_list=price_list.name,
+            price_list_currency="TZS",
+            plc_conversion_rate=1,
+            ignore_pricing_rule=1,
+            items=[{"item_code": service.name, "qty": 1, "rate": 100, "delivery_date": getdate()}],
+            **source_fields,
+        )
+        source.submit()
+        sources[doctype] = make_payment_request(
+            dt=doctype,
+            dn=source.name,
+            mute_email=True,
+            submit_doc=True,
+            return_doc=True,
+        )
+    invoice = sources["Sales Invoice"]
+    checks = TestCase()
+    assert not payment_request.get_action(invoice.name)["can_queue"]
+    with checks.assertRaisesRegex(frappe.ValidationError, "Enable Native Payment Requests"):
+        payment_request.queue_reference(invoice.name, "255700000000")
+    settings = frappe.get_single(SETTINGS)
+    settings.enable_native_payment_requests = 1
+    settings.save()
+    try:
+        assert payment_request.get_action(invoice.name)["can_queue"]
+        collection = payment_request.queue_reference(invoice.name, "255700000000")
+        name = collection["name"]
+        assert payment_request.queue_reference(invoice.name, "255700000000")["name"] == name
+        assert not payment_request.get_action(invoice.name)["collection"]["reference"]
+        doc = frappe.get_doc(TRANSACTION, name)
+        assert doc.payment_request == invoice.name and doc.sales_invoice == invoice.reference_name
+        assert doc.amount == 100 and doc.currency == "TZS" and not doc.payment_entry
+        with patch.object(TCBCMS, "post", return_value={"status": 0}) as post:
+            jobs.process(TRANSACTION, name)
+        post.assert_called_once()
+        instructions = payment_request.get_action(invoice.name)["collection"]
+        assert instructions["status"] == "Pending" and instructions["reference"] == doc.reference
+        with checks.assertRaisesRegex(frappe.ValidationError, "Resolve the active AV collection"):
+            invoice.cancel()
+
+        order = sources["Sales Order"]
+        advance = payment_request.queue_reference(order.name, "255700000000")
+        doc = frappe.get_doc(TRANSACTION, advance["name"])
+        assert doc.payment_request == order.name and doc.sales_order == order.reference_name
+        order.cancel()
+        with patch.object(TCBCMS, "post") as post:
+            jobs.process(TRANSACTION, doc.name)
+        post.assert_not_called()
+        doc.reload()
+        assert doc.status == "Failed" and doc.last_error == "payment_request_ineligible"
+    finally:
+        settings.reload()
+        settings.enable_native_payment_requests = 0
+        settings.save()
 
 
 def verify_flow():
@@ -502,6 +625,7 @@ def verify_flow():
             jobs.process(TRANSACTION, uncertain)
         assert frappe.db.get_value(TRANSACTION, uncertain, "status") == "Review"
 
+        verify_native_payment_requests(first)
         verify_channel_routing(second)
         settings.reload()
         settings.enabled = 0

@@ -26,6 +26,8 @@
     "payment_option",
     "expires_on",
     "sales_invoice",
+    "sales_order",
+    "payment_request",
     "processing_tab",
     "queue_section",
     "operation",
@@ -291,6 +293,22 @@
       "options": "Unreconciled\nReconciled",
       "default": "Unreconciled",
       "read_only": 1
+    },
+    {
+      "fieldname": "sales_order",
+      "fieldtype": "Link",
+      "label": "Sales Order",
+      "options": "Sales Order",
+      "read_only": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "payment_request",
+      "fieldtype": "Link",
+      "label": "Payment Request",
+      "options": "Payment Request",
+      "read_only": 1,
+      "search_index": 1
     },
     {
       "fieldname": "payment_entry",

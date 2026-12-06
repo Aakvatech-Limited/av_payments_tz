@@ -71,6 +71,39 @@ def request_collection(
     payment_channel=None,
     currency=None,
 ):
+    return queue_collection(
+        company,
+        request_id,
+        amount,
+        payer_name,
+        mobile,
+        description,
+        payment_option=payment_option,
+        sales_invoice=sales_invoice,
+        related_reference=related_reference,
+        expires_on=expires_on,
+        payment_channel=payment_channel,
+        currency=currency,
+    )
+
+
+def queue_collection(
+    company,
+    request_id,
+    amount,
+    payer_name,
+    mobile,
+    description,
+    *,
+    payment_option="Exact",
+    sales_invoice=None,
+    related_reference=None,
+    expires_on=None,
+    payment_channel=None,
+    currency=None,
+    native_request=None,
+    sales_order=None,
+):
     require_role(ADMIN, OPERATOR)
     require_company(company)
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", request_id or ""):
@@ -98,6 +131,8 @@ def request_collection(
         frappe.throw("Invalid currency.")
     if payment_channel or currency:
         fingerprint = key(fingerprint, payment_channel, currency)
+    if native_request:
+        fingerprint = key(fingerprint, native_request, sales_order)
     existing = frappe.db.exists(TRANSACTION, request_key)
     if existing:
         return existing_request(existing, fingerprint)
@@ -117,7 +152,7 @@ def request_collection(
             or invoice.currency != configuration.currency
             or invoice.docstatus != 1
             or invoice.is_return
-            or amount > money(invoice.outstanding_amount, positive=False)
+            or (not native_request and amount > money(invoice.outstanding_amount, positive=False))
         ):
             frappe.throw("The collection must match a submitted invoice and its outstanding amount.")
         active = frappe.db.get_value(
@@ -132,6 +167,12 @@ def request_collection(
             if frappe.db.get_value(TRANSACTION, request_key, for_update=True):
                 return existing_request(request_key, fingerprint)
             frappe.throw("This invoice already has an active collection.")
+    if sales_order and frappe.db.get_value(
+        TRANSACTION,
+        {"sales_order": sales_order, "status": ["in", ["Queued", "Submitted", "Pending", "Review"]]},
+        for_update=True,
+    ):
+        frappe.throw("This order already has an active collection.")
     if related_reference:
         related = frappe.db.get_value(
             TRANSACTION,
@@ -167,6 +208,8 @@ def request_collection(
             mobile=mobile,
             description=description,
             sales_invoice=sales_invoice,
+            sales_order=sales_order,
+            payment_request=native_request,
             payment_option=payment_option,
             expires_on=expires_on,
             operation=CREATE,
@@ -309,6 +352,18 @@ def link_payment_entry(name, payment_entry):
         frappe.throw(
             "The Payment Entry must allocate the full collection to its single linked Sales Invoice."
         )
+    if doc.payment_request:
+        request = frappe.get_doc("Payment Request", doc.payment_request)
+        if (
+            entry.party_type != "Customer"
+            or entry.party != request.party
+            or len(entry.references) != 1
+            or entry.references[0].reference_doctype != request.reference_doctype
+            or entry.references[0].reference_name != request.reference_name
+            or entry.references[0].payment_request != request.name
+            or money(entry.references[0].allocated_amount) != money(doc.settled_amount)
+        ):
+            frappe.throw("The receipt must allocate the full collection to the linked Payment Request.")
     doc.payment_entry = entry.name
     doc.accounting_status = "Posted"
     doc.save(ignore_permissions=True)

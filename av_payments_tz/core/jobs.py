@@ -14,6 +14,7 @@ from av_payments_tz.core.configuration import (
 )
 from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, Collection, ProviderError, money
 from av_payments_tz.core.lifecycle import key, retry_delay, transition
+from av_payments_tz.core.payment_request import PAYMENT_REQUEST, SOURCES, eligible_amount
 from av_payments_tz.core.reconciliation import import_settlements
 
 LEASE = timedelta(minutes=40)
@@ -50,10 +51,25 @@ def dispatch():
 
 def process(doctype, name):
     is_collection = doctype == TRANSACTION
+    # Acquire the native request and its source before AV's transaction lock.
+    request = source = None
+    if is_collection and (request_name := frappe.db.get_value(TRANSACTION, name, "payment_request")):
+        request = frappe.get_doc(PAYMENT_REQUEST, request_name, for_update=True)
+        if request.reference_doctype in SOURCES and request.reference_name:
+            source = frappe.get_doc(request.reference_doctype, request.reference_name, for_update=True)
     doc = frappe.get_doc(doctype, name, for_update=True)
     if doc.status != "Queued" or doc.next_attempt > now_datetime():
         return
     operation = doc.operation if is_collection else RECONCILE
+    if operation == CREATE and request:
+        try:
+            if source is None or eligible_amount(request, source) != money(doc.amount):
+                raise ProviderError("payment_request_amount_changed")
+        except ProviderError as error:
+            doc.last_error = error.code
+            transition(doc, "Failed")
+            doc.save(ignore_permissions=True)
+            return
     if is_collection and operation == CREATE and doc.expires_on and getdate(doc.expires_on) < getdate():
         transition(doc, "Expired")
         doc.save(ignore_permissions=True)
@@ -66,6 +82,8 @@ def process(doctype, name):
     configuration = frappe.get_doc(CONFIG, doc.configuration)
     try:
         settings = settings_for_work()
+        if operation == CREATE and request and not settings.enable_native_payment_requests:
+            raise ProviderError("native_payment_requests_disabled")
         adapter = active_adapter(configuration, operation, settings)
     except ProviderError as error:
         doc.last_error = error.code
