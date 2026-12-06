@@ -113,8 +113,7 @@ jobs:
           git -C "$GITHUB_WORKSPACE" switch --detach "$tested_head"
           trap - EXIT
           bench --site payments-upgrade.local migrate
-          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_install
-          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_legacy_evidence
+          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_upgrade
       - name: Verify uninstall
         run: |
           cd "$RUNNER_TEMP/payments-bench"
