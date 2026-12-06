@@ -577,6 +577,14 @@ def verify_sandbox_checkout(cfg, request):
 def verify_supplier_staging(cfg, operator, service, price_list):
     if not frappe.db.exists("Supplier Group", "All Supplier Groups"):
         api.new_document("Supplier Group", supplier_group_name="All Supplier Groups", is_group=1)
+    if not frappe.db.exists("Supplier Group", "AV Test Suppliers"):
+        api.new_document(
+            "Supplier Group",
+            supplier_group_name="AV Test Suppliers",
+            parent_supplier_group="AV Test Suppliers",
+        )
+    if not frappe.db.exists("Party Type", "Supplier"):
+        api.new_document("Party Type", party_type="Supplier", account_type="Payable")
     party = api.new_document(
         "Supplier",
         supplier_name=f"AV Supplier {cfg.name}",
