@@ -49,4 +49,8 @@ scheduler_events = {
     "daily": ["av_payments_tz.core.jobs.expire_and_redact"],
 }
 
-doc_events = {"Payment Entry": {"on_cancel": "av_payments_tz.core.reconciliation.payment_entry_cancelled"}}
+doc_events = {
+    "Payment Entry": {"on_cancel": "av_payments_tz.core.reconciliation.payment_entry_cancelled"},
+    "Payment Request": {"before_cancel": "av_payments_tz.core.payment_request.guard_cancel"},
+}
+doctype_js = {"Payment Request": "public/js/payment_request.js"}
