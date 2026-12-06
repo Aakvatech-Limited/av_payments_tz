@@ -4,13 +4,13 @@
 **ERP framework:** Frappe / ERPNext v16  
 **Development branch:** `version-16-hotfix`  
 **Production branch:** `version-16` (future controlled promotion; no direct feature PRs)  
-**Initial provider integration:** **TCB CMS**  
-**Last updated:** 2026-12-02
+**Initial provider integrations:** **TCB CMS, Selcom (including Selcom Pesa), AzamPay (including AzamPesa)**  
+**Last updated:** 2026-12-06
 **Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
 ## 1. Product boundary and design decisions
 
-- One installable Frappe app named `av_payments_tz` hosts Tanzanian bank integrations. TCB CMS is the active delivery scope.
+- One installable Frappe app named `av_payments_tz` hosts Tanzanian bank integrations. TCB CMS is the existing baseline; sections 12–18 define the approved expanded planning scope.
 - A **provider-neutral shared core** owns administration, configuration, provider registry, routing, security controls, audit, canonical payment lifecycle, reconciliation coordination, operations UI, and ERPNext integration contracts.
 - Each provider gets a **self-contained module/package within the app**. **TCB CMS is the first module.** Any future bank integration can use an additional package in the same app. Split a provider into an independent app only if deployment, ownership or dependency isolation later requires it.
 - Do not put TCB-specific endpoints, payload fields, tokens, mapping logic or status codes in the shared core.
@@ -124,11 +124,11 @@ av_payments_tz/
 ## 6. Future provider scope
 
 - [x] Establish adapter onboarding checklist and compatibility/contract tests.
-- Additional bank integrations are deferred until requested. Mobile money is out of scope.
+- Superseded by sections 12–18: Selcom and AzamPay are next; direct MNO and bank adapters follow according to approved contracts.
 - [x] Keep each provider's configuration, payloads, signing, errors and reconciliation format isolated.
 - [x] Review shared-core changes for backward compatibility with existing providers before merge.
 
-## 7. Execution order / proposed PR batches
+## 7. Historical execution order / TCB PR batches
 
 | Batch | Target | Deliverable | Status |
 | --- | --- | --- | --- |
@@ -154,7 +154,7 @@ Each implemented feature PR must state:
 - Concrete evidence of sandbox/UAT behavior; mark untested portions pending.
 - PR targets `version-16-hotfix` from a focused feature branch. Never send a new feature PR directly into `version-16`.
 
-## 9. Verification and remaining gates
+## 9. Historical verification and remaining gates
 
 - Contract tests cover the register, cancel, reconcile and notification payloads, TLS and hostname configuration, timeout classification, amount precision and state transitions.
 - On a disposable Frappe 16.62.0 / ERPNext 16.61.0 site, verified fresh install, migration, disable, company isolation, duplicate notification handling, deduplicated partial settlements, cancellation and uninstall. The bank responses in this test were simulated.
@@ -167,11 +167,143 @@ Each implemented feature PR must state:
 
 - [x] REQ-REC-01: Preview saved provider configuration for a 1–31 day period without importing settlements or posting accounting entries; administrator/company access only; account-filtered totals and up to 100 normalized rows; elapsed time and safe provider error code.
 - [x] REQ-REC-02: Retry existing queued or failed run through an administrator-only action; preserve cumulative attempt numbering, existing attempt records, circuit breaker and worker row locking; enqueue after commit.
-- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity; test concurrent retries, role/company isolation, duplicate rows and failure handling. Preview does not expose raw response or separate connection timing.
+- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity. PR #8 adds simulated-bank coverage for denied roles and companies, duplicate and conflicting rows, a transport error, retry job deduplication and attempt numbering. A parallel-worker run and production-approved connectivity remain open. Preview exposes normalized results and elapsed time only.
 
 ## 11. TCB connection settings and diagnostics
 
 - [x] REQ-REC-04: Configurable connection/read timeout defaults of 15/60 seconds, bounded validation, diagnostic flags, and legacy zero fallback.
 - [x] REQ-REC-05: Safe diagnostic metadata on worker and preview attempts; no raw URLs, credentials or bank payloads. Preserve mandatory worker audit and circuit breaker.
 - [x] REQ-REC-06: Show API host, profile ID, prefix and timeout settings in the TCB child grid; exclude password fields.
-- [ ] Verify unit tests, clean install, migration, grid rendering and live connectivity. Preview diagnostic audit is optional and not a settlement import.
+- [ ] Verify clean install, upgrade, browser grid rendering and live connectivity. Transport unit tests pass on Python 3.14. PR #8 adds an installed metadata check for visible fields and excluded passwords; optional preview audit entries are isolated from the worker circuit breaker.
+
+
+## 12. Expanded architecture and scope (2026-12-05)
+
+This section supersedes earlier TCB-only scope restrictions, not completed TCB evidence. All new requirements below are open unless explicitly evidenced. This file remains the single source of truth; update each requirement with PR, commit, tests, UAT and limitations. No provider entitlement or live payment success is inferred from public documentation.
+
+### Decisions
+- One installable AV Payments TZ app; independent provider packages and shared services. ERPNext is the accounting system of record; no direct GL inserts.
+- Phase 1 requires Frappe and ERPNext v16 only. Do not require frappe/payments or bwh_payments. Use provider-hosted checkout and secure AV payment instructions as feasible; integrate standard ERPNext Payment Request without assuming optional gateway fields exist.
+- Prefer BWH Payments for later checkout/refund interoperability, subject to runtime and upstream contract validation. Legacy frappe/payments is an optional compatibility candidate only. No fork; do not claim official replacement. BWH Python >=3.14 and Stripe SDK conflict with legacy Payments require bench-level compatibility tests.
+- Provider is the contracted API processor; channel is the underlying payment rail. Selcom Pesa and AzamPesa are channels under Selcom and AzamPay initially; direct adapters only when separately documented and contracted. Direct M-Pesa Tanzania, Airtel Money, Mixx by Yas, HaloPesa and additional banks follow.
+- One execution owner per transaction; one verified accounting posting per economic receipt/disbursement; no duplicate BWH/AV financial processing.
+- Phase 1 = TCB stabilization + shared core + Selcom/AzamPay inbound collections, native Payment Request, provider reconciliation and settlement controls. Phase 2 = authorized outbound payments and supplier workflow; Phase 3 = direct MNO/bank expansion and optional checkout collaboration. Outbound remains disabled until approval controls and provider UAT pass.
+
+### Sources and evidence
+- TCB CMS v0.6 supplied specification and existing docs/tcb-cms.md.
+- Selcom: https://developers.selcommobile.com/ (authentication, C2B, checkout, integrated merchants, Selcom Pesa, Qwiksend, wallet cash-in, float balance).
+- AzamPay Tanzania: https://developerdocs.azampay.co.tz/introduction ; https://azampay.com/products/payment-gateway ; https://azampay.com/products/checkout ; https://azampay.com/products/disbursement . Public product pages confirm service families, not exact merchant API contracts; detailed Tanzania portal schemas and reconciliation feeds remain to be obtained. Do not use third-party SDK as authoritative contract.
+- BWH: https://github.com/bwhtech/bwh_payments/blob/develop/bwh_payments/base_class.py ; https://github.com/bwhtech/bwh_payments/blob/develop/pyproject.toml ; https://docs.bwh.tech/bwh-payments/get-started/overview .
+- Legacy: https://github.com/frappe/payments/tree/version-16 ; ERPNext Payment Request and Bank Transaction v16 source.
+- Prior architecture review inspected AV version-16-hotfix at 2b5608f41500751fe1c10ee9e7832e3d18b5218e. Existing implementation evidence in sections 1–11 is historical, not fresh live UAT.
+
+## 13. Phase 1 — foundation and ERPNext collections
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| ARCH-001 | Partial — source committed | Provider category bank/MNO/aggregator; channel master and provider-channel mapping; company, environment, merchant account, supported currencies, limits and operations. Same channel may be reached through multiple providers. |
+| ARCH-002 | Partial — source committed | Capability contracts for references, checkout, wallet push, synchronous lookup/validation, notifications, status, transaction history, settlements, beneficiary lookup, disbursement, balance, statements and refunds. Unsupported operations rejected; retain existing TCB contract compatibility. |
+| ARCH-003 | Open | Separate payable intent/reference from individual economic receipts, attempts and external events; allow partial/multiple payments and customer aliases. Stable provider/configuration/environment-scoped external IDs and unique posting keys; no over-allocation. |
+| ARCH-004 | Partial — source committed | Independent execution, provider verification, accounting and bank settlement statuses; distinguish collected gross amount from settled net amount. Migrate legacy TCB fields without rewriting history or asserting unverified settlement. |
+| ARCH-005 | Partial — source committed | Routing by company, channel, operation, currency, amount and priority; eligible merchant configuration only. Freeze route on submission; no failover on unknown outcome; query first. Optional cost-based routing only with verified tariffs. |
+| ARCH-006 | Open | Company-scoped permissions, encrypted secrets, TLS validation, allowlisted hosts, callback authentication by provider, redacted evidence, replay/conflict rejection, durable acknowledgment, bounded retries and independent collection/outbound kill switches. |
+| ARCH-007 | Open | Provider-neutral reconciliation run/item sources, pagination/checkpoints, overlapping date windows, explicit completeness and retry evidence. Preserve unknown references for authorized review without leaking other merchants' data. |
+| ARCH-008 | Open | Common settlement batch/item model for gross collections, refunds, charges, net payouts, bank credits and adjustments; reconcile via ERPNext Bank Transaction; statement CSV/XLSX fallback with provenance, duplicate checks and control totals. Never infer payout from order status. |
+| ARCH-009 | Open | Migration and backward compatibility: preserve TCB records, references, attempt/event keys and existing receipts; test fresh install, upgrade and rollback strategy; no destructive automatic migration. |
+| ERP-001 | Open | Native inward Payment Request against Sales Invoice/Sales Order using standard amounts, company and currency; do not require optional gateway fields; link AV intent and expose instructions/hosted link with feature flag. |
+| ERP-002 | Open | Secure payment link/portal with opaque expiring token, server-derived payable amount, allowed redirects and status display; provider hosts sensitive checkout; no custom card collection or customer PIN storage. |
+| ERP-003 | Open | Verified receipt via standard Payment Entry APIs; customer, company, account, currency and amount validated; lock posting and invoice allocation; partial payments/advances/unallocated receipts use supported ERPNext paths; no duplicate authorization callback. |
+| ERP-004 | Open | Customer reference aliases, lookup and validation for unsolicited C2B; explicit matching/review for unknown payer, stale invoice, overpayment and late receipt; no silent allocation. |
+| ERP-005 | Open | POS and customer portal integration where supported; POS confirmation independent of initiation; existing e-commerce app compatibility assessed, not assumed. |
+| ERP-006 | Open | Standard Payment Reconciliation and Bank Reconciliation reuse; clearing GL accounts per merchant/currency, fees and payout entries via supported Payment Entry/Journal Entry; accounting sign-off with examples. |
+| TCB-001 | Open | Close existing TCB live/UAT gates in sections 5, 9–11; verify network reachability, bank-issued profile and account identifiers, callback authentication, reconciliation preview/retry, partial receipts and accounting. |
+
+## 14. Phase 1 — Selcom and Selcom Pesa
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| SEL-001 | Open | Obtain merchant contracts, test/live endpoints, credentials, vendor identity and approved services. Implement signed transport per official Authentication section; test timestamp, ordered fields, valid/invalid signatures and TLS. |
+| SEL-002 | Open | C2B lookup, synchronous validation and notification; authenticated inbound endpoints; company/reference/amount/currency checks; persist notification before acknowledgment; replay and timeout tests. |
+| SEL-003 | Open | Wallet pull/USSD and C2B status query; stable external ID, normalized pending/confirmed/failed/unknown; follow documented polling guidance for ambiguous/in-progress results, never repeat uncertain debit. |
+| SEL-004 | Open | Checkout create/minimal order, cancellation, hosted URL, wallet pull and Selcom Pesa push where entitled; order status/list and signed webhook; no card handling by AV. |
+| SEL-005 | Open | Selcom Pesa channel mapping; separate cash-in/name lookup/status capability in outbound phase; verify whether separate product credentials or account required. |
+| SEL-006 | Open | Integrated merchant validation/notification and optional POS prompt/status, till alias; merchant-specific contract, test fixtures and duplicate controls. |
+| SEL-007 | Open | Recover missing receipts via available status/order history; distinguish collection evidence from payout statement; reconcile gross/net/fees via approved settlement feed or authenticated statement import. |
+| SEL-008 | Open | Sandbox and controlled production UAT: success/failure, partial/late, duplicate/conflicting callback, unknown reference, timeout, reversal, wrong merchant, clearing and bank settlement; document unsupported capabilities. |
+
+## 15. Phase 1 — AzamPay and AzamPesa
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| AZA-001 | Open | Obtain Tanzania v1 approved endpoint inventory, authentication/token lifecycle, credentials, callback verification, limits, sandbox and enabled services; distinguish AzamPay aggregator from direct AzamPesa wallet. |
+| AZA-002 | Open | Implement merchant-scoped token/credential transport per approved contract, expiry/refresh, safe errors, TLS and stable external transaction IDs; never log tokens. |
+| AZA-003 | Open | Mobile checkout for AzamPesa and entitled M-Pesa/Airtel/Mixx/HaloPesa channels; channel code mapping verified against Tanzania API; provider approval/pending is not proof of funds. |
+| AZA-004 | Open | Hosted checkout and partner discovery where available; bank/card checkout via provider-hosted or documented authorized flow; OTP/PIN never persisted; customer return does not itself confirm payment. |
+| AZA-005 | Open | Authenticate callbacks and query transaction status where approved for collections; verify amount/currency/merchant/external ID; reconcile missing callback via approved query or statement. Do not assume a disbursement status endpoint supports collections. |
+| AZA-006 | Open | Obtain transaction/settlement report schema, payout references, gross/fee/net breakdown and pagination/date rules; import approved reports with control totals if API unavailable. |
+| AZA-007 | Open | Sandbox and production UAT for each enabled channel, duplicate/late/unknown result, wrong merchant, partial/overpayment and ERPNext clearing/bank reconciliation. |
+| AZA-008 | Open | Direct AzamPesa adapter discovery only if separately contracted API differs from AzamPay; no duplicate integration for same rail without justification. |
+
+## 16. Phase 2 — disbursements, suppliers and financial controls
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| OUT-001 | Open | Standard outward Payment Request, Purchase Invoice, Purchase Order advance and Payment Order integration; validate actual v16 document workflow and permissions; reserve approved unpaid amounts and prevent concurrent duplicate disbursement. |
+| OUT-002 | Open | Maker-checker approvals, separation of duties, immutable approved beneficiary/amount/currency/account snapshot, reapproval on change, daily/user/company limits, outbound kill switch, independent credentials and audit. |
+| OUT-003 | Open | Supplier bank/wallet beneficiary master and verified lookup where available; approved changes only; no arbitrary destination from callback or browser. |
+| OUT-004 | Open | Selcom Qwiksend account lookup/bank transfer/status and wallet cash-in/Selcom Pesa cash-in/name lookup/status; float balance where entitled. Verify funding and limits; no utility/IMT/VCN scope without separate approval. |
+| OUT-005 | Open | AzamPay Tanzania authorized disbursement, beneficiary name lookup and disbursement status; verify source wallet, destination rails, provider code/fees and batch API availability. |
+| OUT-006 | Open | TCB outbound capability discovery; do not infer from CMS collection specification. |
+| OUT-007 | Open | Per-beneficiary transaction identity for batches; confirmed success only triggers standard supplier Payment Entry or approved clearing accounting; partial batch failures never resend successes; unknown outcome blocks retry. |
+| OUT-008 | Open | Provider balances, funding transfers, statements and charges reconciliation; wallet/clearing GL and bank evidence; no unverified cash movement or write-offs. |
+| OUT-009 | Open | Refunds and reversals with original transaction linkage, approved amount <= refundable balance, no duplicate refund, explicit accounting reversal and provider confirmation; chargebacks and disputes exception workflow. |
+| OUT-010 | Open | Bulk supplier and payroll disbursement discovery/integration with approved ERPNext/HRMS workflows, privacy and permissions; no automatic salary release without separate authorization and UAT. |
+
+## 17. Phase 3 — expansion and checkout collaboration
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| MNO-001 | Open | Direct Vodacom M-Pesa Tanzania onboarding; approved collection, status, callback, settlement and outbound contracts; do not reuse Kenyan M-Pesa credentials or currency rules. |
+| MNO-002 | Open | Direct Airtel Money Tanzania onboarding under same capability contract. |
+| MNO-003 | Open | Direct AzamPesa, Mixx by Yas and HaloPesa onboarding where separate merchant contracts justify; per-provider tests and accounting. |
+| BANK-001 | Open | Additional bank onboarding (e.g. CRDB/NMB/NBC) subject to approved API access; statements, balances, collection references and disbursement only where documented. |
+| INT-001 | Open | Evaluate BWH Payments preferred collaboration: external gateway controller, multi-company profile resolution, checkout, status/refund, record_external_payment semantics, callback ownership and ERPNext linkage. One provider implementation and one posting owner. |
+| INT-002 | Open | Verify exact BWH release/commit, Python, Stripe/Pydantic/Braintree and Frappe dependencies on isolated bench; evaluate coexistence with legacy Payments; no forced uninstall or migration. |
+| INT-003 | Open | Legacy frappe/payments bridge only if target ERPNext workflow requires and version compatibility verified; standard Payment Gateway/Payment Request interface; no parallel credentials/account masters. |
+| INT-004 | Open | External application API with scoped authentication, tenant/company authorization, idempotency, rate limits, status and webhook contract; no credential exposure. |
+| INT-005 | Open | Advanced routing by verified charges, availability, amount limits and settlement preferences; fail closed on ambiguity; no silent fallback. |
+
+## 18. Delivery, verification and release gates
+
+| ID | Status | Requirement / acceptance criteria |
+| --- | --- | --- |
+| QA-001 | Open | For every feature PR: business model, role/company isolation, Desktop/Dock/Sidebar/Workspace, Number Cards, Dashboard Charts/Sources and Dashboard coverage; reuse verified artifacts or add meaningful metrics. |
+| QA-002 | Open | Operational dashboard by provider/channel/company/currency: confirmed gross, pending, failures, unknown, unmatched, clearing aging, gross/net/fees, payout exceptions, outbound approval and batch status. Define dates, grain, deduplication, permissions and drilldowns. |
+| QA-003 | Open | Contract fixtures and negative tests for every enabled operation; concurrent callback/posting/retry, expired token, wrong amount/account, changed row, late success, partial and duplicate events, provider outage, permissions and migration. |
+| QA-004 | Open | Parse exact-head pyproject.toml; verify Frappe/ERPNext v16 dependency declarations, Python/Pilot compatibility, module/controller packaging, clean install, upgrade, CI and browser navigation. Apply frappe-maintenance rules and document enrollment. |
+| QA-005 | Open | Provider onboarding runbooks, operator manuals with screenshots, accounting examples, support escalation and reconciliation SOP; update documentation with each feature. |
+| QA-006 | Open | Production promotion only after provider and accounting sign-off, sandbox and controlled live tests, verified reconciliation totals, rollback and emergency disable. Start all new financial capabilities disabled. |
+
+Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Each requirement row records its implementation status. Existing TCB checkmarks are retained as historical evidence. Production capabilities require the verification and approval in QA-006.
+
+### Batch 1A implementation evidence (2026-12-05)
+
+- ARCH-001: Aggregator category added to existing provider master; channel model, merchant mapping and limits remain open. No new navigation targets introduced.
+- ARCH-002: Expanded capability names and fail-closed adapter methods; TCB legacy operation values unchanged. Configuration and worker dispatch reject unimplemented operations. No new provider enabled.
+- ARCH-003–009: Open; not delivered in this PR.
+- Source commits af17fa0, ab98839, 2994528 and execution gating follow-up. PR/CI, fresh install, base-to-head migration and TCB regression UAT pending. Existing analytics and navigation exports unchanged; live verification required.
+
+### Batch 1B implementation evidence
+
+- ARCH-001: Configuration channel codes and amount limits added; master/link model and merchant-specific constraints still open.
+- ARCH-004: Separate provider verification, accounting and bank settlement fields added. TCB match and manual Payment Entry link/cancel update verification/accounting; historical blank values are deliberately not interpreted as settlement evidence. Backfill and actual settlement workflow remain open.
+- ARCH-005: Explicit channel, currency and amount eligibility, route validation, stable request fingerprint and stored selected channel. Existing blank configuration remains compatible for legacy requests; restricted channel requires explicit selection. Multiple channel-specific rules per configuration and live regression tests remain open.
+- Other ARCH requirements, provider integration and UAT remain open. Source-only changes in PR #8; not approved for deployment.
+
+### PR #8 follow-up evidence (2026-12-06)
+
+- **ARCH-005:** One merchant configuration can hold separate rules for several channels and currencies. Within a configuration the most specific matching rule determines its priority, with the lowest priority number resolving equally specific rules. Unscoped route keys keep their existing identity. Added disposable-site cases for distinct channel rule keys, channel selection, amount bounds and wrong currency.
+- **ARCH-006 / REQ-REC-03:** Preview uses a read without locking the configuration through the remote call. Its audit records are excluded from the worker circuit breaker. Retry coverage asserts the stable queue key, after-commit enqueue, one provider call across repeated worker invocations, and attempt numbers 1 and 2. A simultaneous worker test and live provider connectivity remain open.
+- **ARCH-009 / QA-004:** The PR workflow now installs the target base on a second site, creates legacy TCB evidence with the base smoke flow, switches to the proposed revision and migrates. The post-migration check verifies the original collection, event, partial settlements and reversal audit remain present. The independent fresh install job also checks the TCB child grid metadata. Python 3.14 contract tests, lint, JavaScript syntax and the static Pilot dependency check passed locally. Use the [PR checks](https://github.com/Aakvatech-Limited/av_payments_tz/pull/8/checks) for the CI result. Pilot validation and browser-level role and grid checks remain open.
+- **SEL-001 / SEL-004:** [Selcom's authentication and checkout reference](https://developers.selcommobile.com/) specifies timestamped, ordered request signing. Its minimal checkout examples differ in listed signed fields and payload field names. Confirm the merchant's signing algorithm, exact fields, approved hosts and callback verification before activating an adapter.
+- **AZA-001 / AZA-006:** [AzamPay's official developer overview](https://azampay.com/developers) confirms sandbox and collection services. Obtain the Tanzania merchant endpoint schemas, callback authentication and settlement export layout to implement and verify against that contract.

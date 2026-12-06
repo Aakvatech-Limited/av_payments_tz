@@ -37,7 +37,7 @@
       "fieldname": "provider_type",
       "fieldtype": "Select",
       "label": "Provider Type",
-      "options": "Bank\nMNO",
+      "options": "Bank\nMNO\nAggregator",
       "reqd": 1
     },
     {

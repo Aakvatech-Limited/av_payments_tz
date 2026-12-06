@@ -61,6 +61,8 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=10
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -93,6 +95,26 @@ jobs:
           bench --site payments.local execute av_payments_tz.tests.smoke.verify_install
           bench --site payments.local set-config allow_tests 1 --parse
           bench --site payments.local execute av_payments_tz.tests.smoke.verify_flow
+      - name: Verify upgrade from the pull request base
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          cd "$RUNNER_TEMP/payments-bench"
+          tested_head=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
+          trap 'git -C "$GITHUB_WORKSPACE" switch --detach "$tested_head"' EXIT
+          git -C "$GITHUB_WORKSPACE" switch --detach "$PR_BASE"
+          bench new-site payments-upgrade.local --db-host 127.0.0.1 --db-root-username root \
+            --db-root-password local_ci_db --mariadb-user-host-login-scope='%' --admin-password local_ci_admin
+          bench --site payments-upgrade.local install-app erpnext
+          bench --site payments-upgrade.local install-app av_payments_tz
+          bench --site payments-upgrade.local set-config allow_tests 1 --parse
+          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_flow
+          git -C "$GITHUB_WORKSPACE" switch --detach "$tested_head"
+          trap - EXIT
+          bench --site payments-upgrade.local migrate
+          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_install
+          bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_legacy_evidence
       - name: Verify uninstall
         run: |
           cd "$RUNNER_TEMP/payments-bench"
