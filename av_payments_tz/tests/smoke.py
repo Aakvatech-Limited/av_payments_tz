@@ -581,14 +581,14 @@ def verify_supplier_staging(cfg, operator, service, price_list):
         api.new_document(
             "Supplier Group",
             supplier_group_name="AV Test Suppliers",
-            parent_supplier_group="AV Test Suppliers",
+            parent_supplier_group="All Supplier Groups",
         )
     if not frappe.db.exists("Party Type", "Supplier"):
         api.new_document("Party Type", party_type="Supplier", account_type="Payable")
     party = api.new_document(
         "Supplier",
         supplier_name=f"AV Supplier {cfg.name}",
-        supplier_group="All Supplier Groups",
+        supplier_group="AV Test Suppliers",
     )
     invoice = api.new_document(
         "Purchase Invoice",
