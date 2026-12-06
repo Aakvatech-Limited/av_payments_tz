@@ -402,11 +402,22 @@ def verify_channel_routing(cfg):
 
 
 def verify_native_payment_requests(cfg):
+    if not frappe.db.exists("Item Group", "All Item Groups"):
+        api.new_document("Item Group", item_group_name="All Item Groups", is_group=1)
+    if not frappe.db.exists("Item Group", "AV Test Services"):
+        api.new_document(
+            "Item Group", item_group_name="AV Test Services", parent_item_group="All Item Groups"
+        )
+    if not frappe.db.exists("UOM", "Nos"):
+        api.new_document("UOM", uom_name="Nos")
+    price_list = api.new_document(
+        "Price List", price_list_name=f"AV Sales {cfg.name}", currency="TZS", enabled=1, selling=1
+    )
     party = api.new_document("Customer", customer_name=f"Native AV Payer {cfg.name}")
     service = api.new_document(
         "Item",
         item_code=f"AV-SVC-{cfg.name}",
-        item_group="All Item Groups",
+        item_group="AV Test Services",
         stock_uom="Nos",
         is_stock_item=0,
     )
@@ -420,6 +431,11 @@ def verify_native_payment_requests(cfg):
             company=cfg.company,
             customer=party.name,
             currency="TZS",
+            conversion_rate=1,
+            selling_price_list=price_list.name,
+            price_list_currency="TZS",
+            plc_conversion_rate=1,
+            ignore_pricing_rule=1,
             items=[{"item_code": service.name, "qty": 1, "rate": 100, "delivery_date": getdate()}],
             **source_fields,
         )
