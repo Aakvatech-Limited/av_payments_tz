@@ -1,7 +1,7 @@
 frappe.ui.form.on("AV Payment Transaction", {
 	refresh(frm) {
 		if (!frappe.user.has_role(["AV Payments Administrator", "AV Payments Operator"])) return;
-		if (frm.doc.status === "Pending" && !frm.doc.settled_amount) {
+		if (frm.doc.operation !== "Initiate Checkout" && frm.doc.status === "Pending" && !frm.doc.settled_amount) {
 			frm.add_custom_button(__("Cancel Bank Reference"), () => {
 				frappe.confirm(__("Request cancellation of this bank reference?"), async () => {
 					await frappe.call("av_payments_tz.core.api.cancel_reference", { name: frm.doc.name });
@@ -31,7 +31,7 @@ frappe.ui.form.on("AV Payment Transaction", {
 				await frm.reload_doc();
 			});
 		}
-		if (frm.doc.status === "Review"
+		if (frm.doc.operation !== "Initiate Checkout" && frm.doc.status === "Review"
 			&& !["settlement_amount_mismatch", "safe_retries_exhausted"].includes(frm.doc.last_error)
 			&& frappe.user.has_role("AV Payments Administrator")) {
 			frm.add_custom_button(__("Record Bank Reference Outcome"), () => {

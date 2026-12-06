@@ -1,4 +1,12 @@
 frappe.ui.form.on("AV Payment Provider Configuration", {
+	provider(frm) {
+		if (!frm.is_new()) return;
+		const operations = {
+			tcb_cms: "Create Reference\nCancel Reference\nReconcile",
+			selcom: "Initiate Checkout",
+		};
+		frm.set_value("enabled_operations", operations[frm.doc.provider] || "");
+	},
 	setup(frm) {
 		frm.set_query("bank_account", () => ({
 			filters: { company: frm.doc.company, is_company_account: 1, disabled: 0 },

@@ -14,20 +14,28 @@ from frappe.utils import getdate, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-from av_payments_tz.core import analytics, api, jobs, payment_request
+from av_payments_tz.core import analytics, api, disbursement, jobs, payment_request
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR
 from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RULE, RUN, SETTINGS, TRANSACTION
-from av_payments_tz.core.contracts import CANCEL, CREATE, RECONCILE, RECONCILIATION_PREVIEW, ProviderError
+from av_payments_tz.core.contracts import (
+    CANCEL,
+    CHECKOUT,
+    CREATE,
+    RECONCILE,
+    RECONCILIATION_PREVIEW,
+    ProviderError,
+)
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.webhook import notification
+from av_payments_tz.providers.selcom.adapter import Selcom, encode
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 
 
 def verify_install():
     records = {
-        "AV Payment Provider": ["tcb_cms"],
+        "AV Payment Provider": ["tcb_cms", "selcom", "azampay"],
         "Role": [ADMIN, OPERATOR, AUDITOR],
-        "DocType": [SETTINGS, CONFIG, TRANSACTION, RUN, ITEM, EVENT],
+        "DocType": [SETTINGS, CONFIG, TRANSACTION, RUN, ITEM, EVENT, disbursement.DISBURSEMENT],
         "Dock": ["av_payments_tz"],
         "Sidebar": ["AV Payments"],
         "Workspace": ["AV Payments"],
@@ -36,6 +44,7 @@ def verify_install():
             "AV Collections Pending",
             "AV Collections Failed or In Review",
             "AV Collections Unreconciled",
+            "AV Supplier Disbursements Pending Approval",
         ],
         "Dashboard Chart": ["AV Collections by Status", "AV Collected TZS by Provider"],
         "Dashboard Chart Source": ["AV Collections by Status Source", "AV Collected TZS by Provider Source"],
@@ -55,6 +64,9 @@ def verify_install():
     assert all(field.fieldtype != "Password" for field in grid.fields if field.in_list_view)
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
     assert not frappe.get_single(SETTINGS).enable_native_payment_requests
+    assert not frappe.get_single(SETTINGS).enable_hosted_checkout
+    assert not frappe.db.get_value("AV Payment Provider", "selcom", "enabled")
+    assert not frappe.db.get_value("AV Payment Provider", "azampay", "enabled")
     assert frappe.get_meta(TRANSACTION).get_field("payment_request").options == "Payment Request"
 
 
@@ -401,7 +413,7 @@ def verify_channel_routing(cfg):
             )
 
 
-def verify_native_payment_requests(cfg):
+def verify_native_payment_requests(cfg, operator):
     if not frappe.db.exists("Item Group", "All Item Groups"):
         api.new_document("Item Group", item_group_name="All Item Groups", is_group=1)
     if not frappe.db.exists("Item Group", "AV Test Services"):
@@ -411,7 +423,7 @@ def verify_native_payment_requests(cfg):
     if not frappe.db.exists("UOM", "Nos"):
         api.new_document("UOM", uom_name="Nos")
     price_list = api.new_document(
-        "Price List", price_list_name=f"AV Sales {cfg.name}", currency="TZS", enabled=1, selling=1
+        "Price List", price_list_name=f"AV Sales {cfg.name}", currency="TZS", enabled=1, selling=1, buying=1
     )
     party = api.new_document("Customer", customer_name=f"Native AV Payer {cfg.name}")
     service = api.new_document(
@@ -422,7 +434,11 @@ def verify_native_payment_requests(cfg):
         is_stock_item=0,
     )
     sources = {}
-    for doctype in ("Sales Invoice", "Sales Order"):
+    for fixture, doctype in (
+        ("invoice", "Sales Invoice"),
+        ("order", "Sales Order"),
+        ("checkout", "Sales Invoice"),
+    ):
         source_fields = (
             {"due_date": getdate()} if doctype == "Sales Invoice" else {"delivery_date": getdate()}
         )
@@ -440,14 +456,15 @@ def verify_native_payment_requests(cfg):
             **source_fields,
         )
         source.submit()
-        sources[doctype] = make_payment_request(
+        sources[fixture] = make_payment_request(
             dt=doctype,
             dn=source.name,
             mute_email=True,
             submit_doc=True,
             return_doc=True,
+            recipient_id="payer@example.test",
         )
-    invoice = sources["Sales Invoice"]
+    invoice = sources["invoice"]
     checks = TestCase()
     assert not payment_request.get_action(invoice.name)["can_queue"]
     with checks.assertRaisesRegex(frappe.ValidationError, "Enable Native Payment Requests"):
@@ -472,7 +489,7 @@ def verify_native_payment_requests(cfg):
         with checks.assertRaisesRegex(frappe.ValidationError, "Resolve the active AV collection"):
             invoice.cancel()
 
-        order = sources["Sales Order"]
+        order = sources["order"]
         advance = payment_request.queue_reference(order.name, "255700000000")
         doc = frappe.get_doc(TRANSACTION, advance["name"])
         assert doc.payment_request == order.name and doc.sales_order == order.reference_name
@@ -482,10 +499,134 @@ def verify_native_payment_requests(cfg):
         post.assert_not_called()
         doc.reload()
         assert doc.status == "Failed" and doc.last_error == "payment_request_ineligible"
+        verify_sandbox_checkout(cfg, sources["checkout"])
+        verify_supplier_staging(cfg, operator, service, price_list)
     finally:
         settings.reload()
         settings.enable_native_payment_requests = 0
+        settings.enable_hosted_checkout = 0
         settings.save()
+
+
+def verify_sandbox_checkout(cfg, request):
+    settings = frappe.get_single(SETTINGS)
+    settings.enable_hosted_checkout = 1
+    settings.save()
+    profile = {
+        "company": cfg.company,
+        "bank_account": cfg.bank_account,
+        "mode_of_payment": cfg.mode_of_payment,
+        "environment": "Sandbox",
+        "currency": "TZS",
+    }
+    azam = api.new_document(CONFIG, **profile, provider="azampay", merchant_id="MOCK-AZAM")
+    assert not azam.enabled and not azam.enabled_operations
+    checks = TestCase()
+    azam.enabled = 1
+    with checks.assertRaisesRegex(frappe.ValidationError, "merchant onboarding only"):
+        azam.save()
+
+    host = "checkout.selcom.example"
+    url = f"https://{host}/order/mock"
+    with patch.dict(
+        frappe.conf,
+        {
+            "selcom_sandbox_api_hosts": ["sandbox.selcom.example"],
+            "selcom_sandbox_checkout_hosts": [host],
+        },
+    ):
+        provider = frappe.get_doc("AV Payment Provider", "selcom")
+        provider.enabled = 1
+        provider.save()
+        api.new_document(
+            CONFIG,
+            **profile,
+            provider="selcom",
+            merchant_id="MOCK-SELCOM",
+            enabled=1,
+            enabled_operations=CHECKOUT,
+            selcom_api_host="sandbox.selcom.example",
+            selcom_api_key="mock-api",
+            selcom_api_secret="mock-secret",
+        )
+        result = payment_request.queue_checkout(request.name, "255700000000")
+        name = result["name"]
+        assert payment_request.queue_checkout(request.name, "255700000000")["name"] == name
+        with patch.object(Selcom, "send", return_value={"payment_gateway_url": encode(url)}) as send:
+            jobs.process(TRANSACTION, name)
+            jobs.process(TRANSACTION, name)
+        send.assert_called_once()
+        checkout = frappe.get_doc(TRANSACTION, name)
+        assert checkout.status == "Pending" and checkout.amount == 100 and checkout.provider == "selcom"
+        assert payment_request.checkout_link(request.name) == url
+        assert frappe.db.get_value(TRANSACTION, name, "checkout_url") != url
+        with patch.object(
+            Selcom,
+            "send",
+            return_value={
+                "order_id": checkout.reference,
+                "amount": "100",
+                "payment_status": "COMPLETED",
+            },
+        ):
+            assert payment_request.checkout_status(request.name) == "COMPLETED"
+        checkout.reload()
+        assert checkout.status == "Pending" and not checkout.payment_entry and not checkout.settled_amount
+
+
+def verify_supplier_staging(cfg, operator, service, price_list):
+    if not frappe.db.exists("Supplier Group", "All Supplier Groups"):
+        api.new_document("Supplier Group", supplier_group_name="All Supplier Groups", is_group=1)
+    party = api.new_document(
+        "Supplier",
+        supplier_name=f"AV Supplier {cfg.name}",
+        supplier_group="All Supplier Groups",
+    )
+    invoice = api.new_document(
+        "Purchase Invoice",
+        company=cfg.company,
+        supplier=party.name,
+        currency="TZS",
+        conversion_rate=1,
+        buying_price_list=price_list.name,
+        price_list_currency="TZS",
+        plc_conversion_rate=1,
+        ignore_pricing_rule=1,
+        due_date=getdate(),
+        items=[{"item_code": service.name, "qty": 1, "rate": 100}],
+    )
+    invoice.submit()
+    request = make_payment_request(
+        dt="Purchase Invoice",
+        dn=invoice.name,
+        mute_email=True,
+        submit_doc=True,
+        return_doc=True,
+    )
+    bank = api.new_document(
+        "Bank Account",
+        account_name=f"AV Vendor {cfg.name}",
+        company=cfg.company,
+        bank=frappe.db.get_value("Bank Account", cfg.bank_account, "bank"),
+        bank_account_no="0001234",
+        party_type="Supplier",
+        party=party.name,
+        is_company_account=0,
+    )
+    user = frappe.get_doc("User", operator)
+    user.add_roles("Accounts Manager", ADMIN)
+    frappe.set_user(operator)
+    try:
+        name = disbursement.prepare(request.name, bank.name)
+        assert disbursement.prepare(request.name, bank.name) == name
+        with TestCase().assertRaisesRegex(frappe.ValidationError, "different payments administrator"):
+            disbursement.approve(name)
+    finally:
+        frappe.set_user("Administrator")
+    assert disbursement.approve(name) == "Approved"
+    doc = frappe.get_doc(disbursement.DISBURSEMENT, name)
+    assert doc.amount == 100 and doc.prepared_by == operator and doc.approved_by == "Administrator"
+    assert doc.instruction_digest and doc.bank_account == bank.name
 
 
 def verify_flow():
@@ -625,7 +766,7 @@ def verify_flow():
             jobs.process(TRANSACTION, uncertain)
         assert frappe.db.get_value(TRANSACTION, uncertain, "status") == "Review"
 
-        verify_native_payment_requests(first)
+        verify_native_payment_requests(first, user.name)
         verify_channel_routing(second)
         settings.reload()
         settings.enabled = 0

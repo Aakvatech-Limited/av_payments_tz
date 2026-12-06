@@ -9,6 +9,7 @@
     "environment",
     "allow_production",
     "enable_native_payment_requests",
+    "enable_hosted_checkout",
     "controls_column",
     "max_attempts",
     "retry_base_seconds",
@@ -49,6 +50,12 @@
       "fieldname": "enable_native_payment_requests",
       "fieldtype": "Check",
       "label": "Enable Native Payment Requests",
+      "default": "0"
+    },
+    {
+      "fieldname": "enable_hosted_checkout",
+      "fieldtype": "Check",
+      "label": "Enable Sandbox Hosted Checkout",
       "default": "0"
     },
     {

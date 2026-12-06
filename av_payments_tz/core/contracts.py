@@ -23,9 +23,7 @@ BALANCE = "Get Balance"
 STATEMENT = "Get Statement"
 REFUND = "Refund Payment"
 
-# Declaring a capability does not enable its execution. The worker currently
-# dispatches only the three legacy operations until their successors are wired.
-LEGACY_WORKER_OPERATIONS = frozenset((CREATE, CANCEL, RECONCILE))
+WORKER_OPERATIONS = frozenset((CREATE, CANCEL, RECONCILE, CHECKOUT))
 
 
 class ProviderError(Exception):
@@ -65,6 +63,16 @@ class Collection:
     currency: str
     payment_option: str
     expires_on: date | None
+
+
+@dataclass(frozen=True)
+class HostedCheckout:
+    reference: str
+    payer_name: str
+    email: str
+    mobile: str
+    amount: Decimal
+    currency: str
 
 
 @dataclass(frozen=True)
