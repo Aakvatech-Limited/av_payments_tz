@@ -8,6 +8,7 @@
     "enabled",
     "environment",
     "allow_production",
+    "enable_native_payment_requests",
     "controls_column",
     "max_attempts",
     "retry_base_seconds",
@@ -42,6 +43,12 @@
       "fieldname": "allow_production",
       "fieldtype": "Check",
       "label": "Allow Production",
+      "default": "0"
+    },
+    {
+      "fieldname": "enable_native_payment_requests",
+      "fieldtype": "Check",
+      "label": "Enable Native Payment Requests",
       "default": "0"
     },
     {
