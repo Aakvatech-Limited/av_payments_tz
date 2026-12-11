@@ -57,7 +57,7 @@ def execute(filters=None):
                 "latest_run": current.name,
                 "latest_status": current.status,
                 "exception": feed.last_error or current.error_code or feed.reconciliation_error,
-                "banking": "Bank Reconciliation Tool",
+                "banking": "Bank Reconciliation",
             }
         )
 

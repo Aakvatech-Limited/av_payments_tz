@@ -17,8 +17,12 @@ frappe.ui.form.on("AV Songoro Statement Run", {
 				});
 			});
 		}
-		if (frappe.model.can_read("Bank Reconciliation Tool")) {
+		if (frappe.model.can_read("Bank Transaction")) {
 			frm.add_custom_button(__("Bank Reconciliation"), () => {
+				if (!frappe.model.can_read("Bank Reconciliation Tool")) {
+					window.location.assign("/banking");
+					return;
+				}
 				frappe.set_route("Form", "Bank Reconciliation Tool", "Bank Reconciliation Tool", {
 					company: frm.doc.company, bank_account: frm.doc.bank_account,
 					bank_statement_from_date: frm.doc.start_date, bank_statement_to_date: frm.doc.end_date,
