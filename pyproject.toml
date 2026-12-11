@@ -3,7 +3,7 @@ name = "av_payments_tz"
 version = "0.1.0"
 description = "Tanzanian payment integrations for ERPNext"
 requires-python = ">=3.14,<3.15"
-dependencies = ["requests>=2.32.4,<3"]
+dependencies = ["requests>=2.32.4,<3", "paramiko>=5.0,<6"]
 
 [build-system]
 requires = ["flit_core>=3.11,<4"]

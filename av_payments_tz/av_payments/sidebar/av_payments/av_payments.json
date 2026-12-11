@@ -45,6 +45,20 @@
       "child": 1
     },
     {
+      "type": "Link",
+      "label": "NMB Statement Feeds",
+      "link_type": "DocType",
+      "link_to": "AV NMB Statement Feed",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "NMB Statement Files",
+      "link_type": "DocType",
+      "link_to": "AV NMB Statement File",
+      "child": 1
+    },
+    {
       "type": "Section Break",
       "label": "Exceptions and Audit",
       "collapsible": 1

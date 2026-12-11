@@ -41,12 +41,21 @@ _company_records = (
     "AV Payment Event",
     "AV Payment Reconciliation Run",
     "AV Payment Reconciliation Item",
+    "AV NMB Statement Feed",
+    "AV NMB Statement File",
+    "AV NMB Statement Receipt",
+    "AV NMB Statement Line",
 )
 permission_query_conditions = dict.fromkeys(_company_records, "av_payments_tz.core.access.conditions")
 has_permission = dict.fromkeys(_company_records, "av_payments_tz.core.access.has_company_permission")
 
 scheduler_events = {
-    "cron": {"*/5 * * * *": ["av_payments_tz.core.jobs.dispatch"]},
+    "cron": {
+        "*/5 * * * *": [
+            "av_payments_tz.core.jobs.dispatch",
+            "av_payments_tz.providers.nmb_statement.jobs.dispatch",
+        ],
+    },
     "daily": ["av_payments_tz.core.jobs.expire_and_redact"],
 }
 

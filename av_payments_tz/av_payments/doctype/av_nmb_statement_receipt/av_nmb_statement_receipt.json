@@ -1,0 +1,141 @@
+{
+  "doctype": "DocType",
+  "name": "AV NMB Statement Receipt",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "autoname": "field:receipt_key",
+  "allow_rename": 0,
+  "track_changes": 0,
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "field_order": [
+    "receipt_key",
+    "feed",
+    "statement_file",
+    "company",
+    "bank_account",
+    "currency",
+    "statement_number",
+    "statement_date",
+    "first_entry_date",
+    "last_entry_date",
+    "entry_count",
+    "opening_balance",
+    "closing_balance",
+    "content_fingerprint"
+  ],
+  "fields": [
+    {
+      "fieldname": "receipt_key",
+      "fieldtype": "Data",
+      "label": "Receipt Key",
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "feed",
+      "fieldtype": "Link",
+      "label": "Feed",
+      "reqd": 1,
+      "options": "AV NMB Statement Feed"
+    },
+    {
+      "fieldname": "statement_file",
+      "fieldtype": "Link",
+      "label": "Statement File",
+      "reqd": 1,
+      "options": "AV NMB Statement File"
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Company"
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Bank Account"
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Select",
+      "label": "Currency",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "TZS\nUSD"
+    },
+    {
+      "fieldname": "statement_number",
+      "fieldtype": "Int",
+      "label": "Statement Number",
+      "read_only": 1
+    },
+    {
+      "fieldname": "statement_date",
+      "fieldtype": "Date",
+      "label": "Statement Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "first_entry_date",
+      "fieldtype": "Date",
+      "label": "First Entry Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_entry_date",
+      "fieldtype": "Date",
+      "label": "Last Entry Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "entry_count",
+      "fieldtype": "Int",
+      "label": "Entry Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "opening_balance",
+      "fieldtype": "Currency",
+      "label": "Opening Balance",
+      "read_only": 1,
+      "options": "currency"
+    },
+    {
+      "fieldname": "closing_balance",
+      "fieldtype": "Currency",
+      "label": "Closing Balance",
+      "read_only": 1,
+      "options": "currency"
+    },
+    {
+      "fieldname": "content_fingerprint",
+      "fieldtype": "Data",
+      "label": "Content Fingerprint",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    }
+  ]
+}
