@@ -1,0 +1,132 @@
+{
+  "doctype": "DocType",
+  "name": "AV Songoro Statement Row",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "allow_rename": 0,
+  "field_order": [
+    "reference",
+    "booked_at",
+    "valued_at",
+    "direction",
+    "amount",
+    "running_balance",
+    "narration",
+    "source_key",
+    "row_fingerprint",
+    "result",
+    "candidate",
+    "bank_transaction",
+    "reason",
+    "reviewed_transaction",
+    "reviewed_by"
+  ],
+  "fields": [
+    {
+      "fieldname": "reference",
+      "fieldtype": "Data",
+      "label": "Reference",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "booked_at",
+      "fieldtype": "Data",
+      "label": "Booked At",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "valued_at",
+      "fieldtype": "Data",
+      "label": "Valued At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "direction",
+      "fieldtype": "Data",
+      "label": "Direction",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "amount",
+      "fieldtype": "Currency",
+      "label": "Amount",
+      "read_only": 1,
+      "precision": "2",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "running_balance",
+      "fieldtype": "Currency",
+      "label": "Running Balance",
+      "read_only": 1,
+      "precision": "2"
+    },
+    {
+      "fieldname": "narration",
+      "fieldtype": "Small Text",
+      "label": "Narration",
+      "read_only": 1
+    },
+    {
+      "fieldname": "source_key",
+      "fieldtype": "Data",
+      "label": "Source Key",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "row_fingerprint",
+      "fieldtype": "Data",
+      "label": "Row Fingerprint",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "result",
+      "fieldtype": "Data",
+      "label": "Result",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "candidate",
+      "fieldtype": "Link",
+      "label": "Candidate",
+      "read_only": 1,
+      "options": "Bank Transaction"
+    },
+    {
+      "fieldname": "bank_transaction",
+      "fieldtype": "Link",
+      "label": "Bank Transaction",
+      "read_only": 1,
+      "options": "Bank Transaction"
+    },
+    {
+      "fieldname": "reason",
+      "fieldtype": "Data",
+      "label": "Reason",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reviewed_transaction",
+      "fieldtype": "Link",
+      "label": "Reviewed Existing Bank Transaction",
+      "options": "Bank Transaction",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reviewed_by",
+      "fieldtype": "Link",
+      "label": "Historical Match Reviewed By",
+      "options": "User",
+      "read_only": 1
+    }
+  ],
+  "permissions": [],
+  "istable": 1,
+  "editable_grid": 0
+}

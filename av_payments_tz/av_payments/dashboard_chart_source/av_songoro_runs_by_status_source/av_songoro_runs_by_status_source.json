@@ -1,0 +1,7 @@
+{
+  "name": "AV Songoro Runs by Status Source",
+  "module": "AV Payments",
+  "doctype": "Dashboard Chart Source",
+  "source_name": "AV Songoro Runs by Status Source",
+  "timeseries": 0
+}
