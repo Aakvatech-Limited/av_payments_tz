@@ -20,7 +20,10 @@ def check_source(tx):
         request.check_permission("read")
         source = frappe.get_doc(request.reference_doctype, request.reference_name)
         source.check_permission("read")
-        if request.company != tx.company or eligible_amount(request, source) != money(tx.amount):
+        if (
+            request.company != tx.company or request.currency != tx.currency
+            or eligible_amount(request, source) != money(tx.amount)
+        ):
             raise ProviderError("tanqr_amount_changed")
     elif tx.sales_invoice:
         source = frappe.get_doc("Sales Invoice", tx.sales_invoice)
@@ -102,7 +105,7 @@ def show_source(doctype, name):
     return show(rows[0])
 
 
-def print_image(doctype, name):
+def tanqr_print_image(doctype, name):
     """Authenticated print helper; never creates a reference or snapshot."""
     if doctype not in SOURCES or frappe.session.user == "Guest":
         return ""
