@@ -308,6 +308,10 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 - **SEL-001 / SEL-004:** [Selcom's authentication and checkout reference](https://developers.selcommobile.com/) specifies timestamped, ordered request signing. Its minimal checkout examples differ in listed signed fields and payload field names. Confirm the merchant's signing algorithm, exact fields, approved hosts and callback verification before activating an adapter.
 - **AZA-001 / AZA-006:** [AzamPay's official developer overview](https://azampay.com/developers) confirms sandbox and collection services. Obtain the Tanzania merchant endpoint schemas, callback authentication and settlement export layout to implement and verify against that contract.
 
+### TCB CMS callback integrity
+
+- **ARCH-006 / QA-003:** The existing TCB callback rejects duplicate JSON keys, non-finite numbers and invalid or out-of-range timestamps before recording evidence. New events recognize retries of the same instant across timezone offsets. Changed evidence still conflicts, and pre-existing fingerprints remain valid for exact replays. Python 3.14 regression tests exercise strict decoding, evidence-field changes and legacy compatibility. The normal callback handler is covered by the disposable-site CI smoke test. Keep both broader IDs open. Installed-site results, approved forwarding and bank/Finance UAT are pending at publication.
+
 ### Native ERPNext collection requests
 
 - **ERP-001:** Enable **Native Payment Requests** in **AV Payments Settings**. An AV Payments Administrator or Operator with read access to the company, Payment Request and source can queue one reference per submitted inward Payment Request. The original ERPNext Sales Invoice or Sales Order supplies the customer, currency and available amount. Use a Payment Request without a payment gateway, then enter the payer's mobile number in **Queue AV Payment Reference**. The form offers **Open AV Collection** and **Show AV Payment Instructions** after the bank accepts the reference. Browser testing under both roles and live TCB UAT remain open.
