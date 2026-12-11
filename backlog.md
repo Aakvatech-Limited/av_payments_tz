@@ -8,8 +8,6 @@
 **Last updated:** 2026-12-11
 **Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
-Scheduled backlog runs must honor explicit section holds before ranking by priority or grouping related work. A hold applies to every batch and task listed under that section until a maintainer lifts it.
-
 ## 1. Product boundary and design decisions
 
 - One installable Frappe app named `av_payments_tz` hosts Tanzanian bank integrations. TCB CMS is the existing baseline; sections 12–18 define the approved expanded planning scope.
@@ -356,8 +354,8 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 ## 20. TCB-STMT — TCB Songoro bank statements and ERPNext reconciliation
 
 **Priority:** 0  
-**Status:** On hold for scheduled backlog processing. Awaiting internal testing and production use.  
-**Scheduled backlog eligibility:** Excluded for batches `TCB-STMT-01`–`TCB-STMT-05` and tasks `TCB-STMT-001`–`TCB-STMT-015`, including as part of an otherwise eligible batch. Scheduled runs must skip this scope when selecting engineering, verification or rollout work. Priority 0 is the business priority and does not grant scheduled eligibility. Keep the hold until a maintainer explicitly changes it in this backlog. Internal testing and production rollout are manually directed. Production activation requires bank access, Finance sign-off and release approval.
+**Status:** Open for engineering. Internal testing, live bank verification and production activation are pending.  
+**Scheduled backlog eligibility:** Priority 0. Select the Songoro engineering work as one coordinated batch for one PR against `version-16-hotfix`. Include tasks `TCB-STMT-004`–`TCB-STMT-011` and `TCB-STMT-013`–`TCB-STMT-015`. Implement against the documented contract, run automated fixture and available disposable-site checks, and open the PR with the remaining verification recorded. After the PR opens, use `TCB-STMT-012` for internal testing and the controlled pilot. Track bank confirmations separately under `TCB-STMT-001`–`TCB-STMT-003` and production activation under `TCB-STMT-016`. Bank-dependent checks and production approval remain open when access or evidence is pending.
 
 **Pilot:** One TCB Company Bank Account. Start with manual preview and approval, then verify the account's configured pull schedule, automatic import and exact-match reconciliation before production activation.
 
@@ -408,7 +406,7 @@ Use an exact bank or payment reference confirmed in UAT. Keep the original Songo
 
 ### Execution batches
 
-All tasks below are tracked for manually directed follow-up. Confirm existing engineering evidence during internal testing. A real-data pilot depends on Batch 01 bank confirmation and verification of the Batches 02–04 engineering deliverables.
+The groups below describe sequencing inside the engineering PR and the follow-up checks. Fixture-based development can start from the supplied specification. Record unresolved bank semantics as verification items and keep live operation disabled until they are confirmed.
 
 #### TCB-STMT-01 — Confirm the bank contract and pilot setup
 
@@ -438,15 +436,16 @@ All tasks below are tracked for manually directed follow-up. Confirm existing en
 
 - **TCB-STMT-010** Implement permission-checked **Approve & Import** for an unchanged validated run. Recheck account mapping and deduplication at import, use a database uniqueness guarantee for stable source keys and serialize imports per account as needed. Create Bank Transactions through supported ERPNext APIs. Preserve source links and make interruption and retry safe.
 - **TCB-STMT-011** Link the run to the native Bank Transaction list and Bank Reconciliation. Verify finance can match existing vouchers and review unmatched fees, reversals and transfers. Verify settlement credits from TCB CMS can be matched to existing accounting without creating another receipt. Include role and cross-company isolation tests.
-- **TCB-STMT-012** Pilot one account for a small approved period. Compare row counts, debit/credit totals and opening/closing balances with the official statement. Replay the range, import an overlap, exercise concurrent imports and interruption recovery, and test prior manual rows. Document how finance handles corrections, retries and disablement.
+- **TCB-STMT-012** After the engineering PR opens, test the full flow internally on a disposable ERPNext site with sanitized data. Verify manual import, per-account scheduling, exact-match reconciliation and Finance review. Then pilot one account for a small approved period once TCB access and coherent reference statements are available. Compare row counts, debit/credit totals and opening/closing balances with the official statement. Replay the range, import an overlap, exercise concurrent imports and interruption recovery, and test prior manual rows. Document how finance handles corrections, retries and disablement.
 
 **Exit:** Signed-off import totals, zero duplicate Bank Transactions on replay, and successful native reconciliation with no additional accounting vouchers generated by the importer.
 
 #### TCB-STMT-05 — Configure account schedules and automate import, reconciliation and morning handoff
 
-- **TCB-STMT-013** Add an editable schedule for each Bank Account with independent enablement, frequency, weekly day where applicable, and local pull time. Use a shared dispatcher to queue due accounts independently, show the last and next run, and prevent duplicate or overlapping account jobs. Test two accounts with different schedules, a schedule change, pausing and resuming, and a missed dispatch. Once Finance approves the pilot, fetch the latest completed bank date, missed windows and a configurable overlap. Auto-import validated scheduled runs under the approved configuration. Track the last successful fetch and contiguous imported coverage separately, including verified empty days. Keep manual preview available for investigation and controlled backfill.
+- **TCB-STMT-013** Add an editable schedule for each Bank Account, disabled by default, with independent enablement, frequency, weekly day where applicable, and local pull time. Use a shared dispatcher to queue due accounts independently, show the last and next run, and prevent duplicate or overlapping account jobs. Test two accounts with different schedules, a schedule change, pausing and resuming, and a missed dispatch. For an enabled account, fetch the latest completed bank date, missed windows and a configurable overlap. Auto-import validated scheduled runs under the approved configuration. Track the last successful fetch and contiguous imported coverage separately, including verified empty days. Keep manual preview available for investigation and controlled backfill.
 - **TCB-STMT-014** Reconcile one-to-one matches with existing submitted vouchers through ERPNext's supported reconciliation methods. Require the validated reference and matching criteria above. At allocation time recheck both the remaining bank-transaction amount and voucher availability, and serialize concurrent attempts where needed. Test repeated references, wrong account and direction, split or partial items, concurrent/manual reconciliation, retries, and a missing voucher posted after the original run. Persist reconciliation progress separately so a failed matching job can resume against already imported rows without duplicating imports or allocations.
-- **TCB-STMT-015** Show a morning summary by account with statement coverage, imported, reconciled and outstanding counts, exceptions and links to ERPNext Bank Reconciliation. Add bounded retries, stale-feed alerts, pause and backfill controls. Verify the approved production route and observe scheduled cycles against the official statement before rollout. Test a late bank feed, a reconciliation worker failure, and recovery after the morning cutoff so Finance can distinguish a delayed feed from a genuine empty day.
+- **TCB-STMT-015** Show a morning summary by account with statement coverage, imported, reconciled and outstanding counts, exceptions and links to ERPNext Bank Reconciliation. Add bounded retries, stale-feed alerts, pause and backfill controls. Test a late bank feed, a reconciliation worker failure, and recovery after the morning cutoff so Finance can distinguish a delayed feed from a genuine empty day.
+- **TCB-STMT-016** After the engineering PR opens and internal testing passes, verify the approved production route and observe pilot scheduled cycles against the official statement. Obtain Finance sign-off and release approval before enabling the production schedule.
 
 **Exit:** Each account runs on its configured schedule. For accounts scheduled before the agreed morning cutoff, validated statement lines are imported, eligible existing vouchers are reconciled, and the remaining Bank Transactions are open for Finance. If the bank feed or job is delayed, Finance can see the affected dates and the current state. Repeat runs do not create duplicate transactions or allocations.
 
