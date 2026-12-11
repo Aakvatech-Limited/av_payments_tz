@@ -10,6 +10,19 @@ from av_payments_tz.core.lifecycle import key
 DISBURSEMENT = "AV Supplier Disbursement"
 
 
+def check_unreserved_balance(invoice, amount):
+    """Call while holding the Purchase Invoice lock, before approving a reservation."""
+    rows = frappe.db.get_values(
+        DISBURSEMENT,
+        {"purchase_invoice": invoice.name, "status": "Approved"},
+        ["amount"],
+        for_update=True,
+    )
+    reserved = sum(money(value) for (value,) in rows)
+    if reserved + amount > money(invoice.outstanding_amount, positive=False):
+        frappe.throw("This amount exceeds the unpaid balance available after AV payout reservations.")
+
+
 def snapshot(request, bank_account):
     request.check_permission("read")
     require_company(request.company)
@@ -79,9 +92,12 @@ def prepare(name, bank_account):
     if existing:
         doc = frappe.get_doc(DISBURSEMENT, existing)
         doc.check_permission("read")
+        if doc.status == "Released":
+            frappe.throw("This instruction was released. Use a new outward Payment Request.")
         if doc.instruction_digest != digest:
             frappe.throw("An instruction already exists for this Payment Request with different details.")
         return existing
+    check_unreserved_balance(invoice, amount)
     return new_document(
         DISBURSEMENT,
         company=request.company,
@@ -106,13 +122,39 @@ def approve(name):
     if doc.prepared_by == frappe.session.user:
         frappe.throw("A different payments administrator must approve this instruction.")
     request = frappe.get_doc("Payment Request", doc.payment_request, for_update=True)
-    _, _, _, digest = snapshot(request, doc.bank_account)
+    invoice, _, amount, digest = snapshot(request, doc.bank_account)
     doc = frappe.get_doc(DISBURSEMENT, name, for_update=True)
+    if doc.status == "Released":
+        frappe.throw("A released instruction cannot be approved.")
     if doc.instruction_digest != digest:
         frappe.throw("Payment details changed. The previous instruction cannot be approved.")
     if doc.status == "Pending Approval":
+        check_unreserved_balance(invoice, amount)
         doc.status = "Approved"
         doc.approved_by = frappe.session.user
         doc.approved_at = now_datetime()
         doc.save(ignore_permissions=True)
+    return doc.status
+
+
+@frappe.whitelist(methods=["POST"])
+def release(name, reason):
+    require_role(ADMIN)
+    doc = frappe.get_doc(DISBURSEMENT, name)
+    doc.check_permission("read")
+    require_company(doc.company)
+    invoice = frappe.get_doc("Purchase Invoice", doc.purchase_invoice, for_update=True)
+    invoice.check_permission("read")
+    doc = frappe.get_doc(DISBURSEMENT, name, for_update=True)
+    if doc.status == "Released":
+        return doc.status
+    if doc.status not in ("Pending Approval", "Approved"):
+        frappe.throw("Only a pending or approved instruction can be released.")
+    if not isinstance(reason, str) or not 10 <= len(reason.strip()) <= 500:
+        frappe.throw("Enter a release reason of 10–500 characters.")
+    doc.status = "Released"
+    doc.released_by = frappe.session.user
+    doc.released_at = now_datetime()
+    doc.release_reason = reason.strip()
+    doc.save(ignore_permissions=True)
     return doc.status

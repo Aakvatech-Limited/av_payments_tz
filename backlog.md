@@ -167,7 +167,7 @@ Each implemented feature PR must state:
 
 - [x] REQ-REC-01: Preview saved provider configuration for a 1–31 day period without importing settlements or posting accounting entries; administrator/company access only; account-filtered totals and up to 100 normalized rows; elapsed time and safe provider error code.
 - [x] REQ-REC-02: Retry existing queued or failed run through an administrator-only action; preserve cumulative attempt numbering, existing attempt records, circuit breaker and worker row locking; enqueue after commit.
-- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity. PR #8 adds simulated-bank coverage for denied roles and companies, duplicate and conflicting rows, a transport error, retry job deduplication and attempt numbering. A parallel-worker run and production-approved connectivity remain open. Preview exposes normalized results and elapsed time only.
+- [ ] REQ-REC-03: Verify both actions on disposable site and production-approved TCB connectivity. PR #8 adds simulated-bank coverage for denied roles and companies, duplicate and conflicting rows, a transport error, retry job deduplication and attempt numbering. The parallel-worker case passed in PR #9. Production-approved connectivity remains open. Preview exposes normalized results and elapsed time only.
 
 ## 11. TCB connection settings and diagnostics
 
@@ -331,6 +331,10 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 
 **Supplier approval.** In a submitted outward Payment Request for a Purchase Invoice, choose **Prepare AV Supplier Disbursement**, then select the supplier's existing Bank Account. The API verifies the supplier and rechecks the unpaid amount. A different AV Payments Administrator with access to the source documents can **Approve Instruction**. The Supplier Disbursement list and **AV Supplier Disbursements Pending Approval** card show company-filtered records. Approval records the decision. Provider submission and payment posting remain pending.
 
+### Supplier payout reservations
+
+- **OUT-001 / OUT-002:** Approved AV supplier instructions reserve their amount against the Purchase Invoice. Approval locks the invoice and checks the sum of existing approved instructions, including approvals created before this change. Pending approvals are checked against available capacity at preparation and rechecked at approval. A Payments Administrator can release a pending or approved instruction with a recorded reason. A released instruction remains visible with its audit trail. A replacement uses a new outward Payment Request.
+- The reserved amount controls AV supplier instruction approvals. Manual ERPNext postings and other payment systems can change the invoice balance. The future payout submission path must recheck the reservation and payable immediately before dispatch. Payout limits, provider dispatch, idempotency for provider calls, settlement, and final payment posting remain open.
 ## 19. NMB-01 — NMB MT940 Statement Import and ERPNext Reconciliation
 
 **Status:** Open. Execute as one coordinated batch in the order below. `NMB-01.2`–`NMB-01.7` form the engineering delivery. `NMB-01.8`–`NMB-01.9` track bank verification and rollout separately. This batch covers the statement-retrieval portion of `BANK-001`.
