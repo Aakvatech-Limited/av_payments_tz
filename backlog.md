@@ -5,7 +5,7 @@
 **Development branch:** `version-16-hotfix`  
 **Production branch:** `version-16` (future controlled promotion; no direct feature PRs)  
 **Initial provider integrations:** **TCB CMS, Selcom (including Selcom Pesa), AzamPay (including AzamPesa)**  
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-11
 **Status convention:** `[x]` implemented with repository or test evidence; `[ ]` open. Verification requiring a live site or the bank is tracked explicitly below.
 
 ## 1. Product boundary and design decisions
@@ -266,7 +266,7 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | MNO-001 | Open | Direct Vodacom M-Pesa Tanzania onboarding; approved collection, status, callback, settlement and outbound contracts; do not reuse Kenyan M-Pesa credentials or currency rules. |
 | MNO-002 | Open | Direct Airtel Money Tanzania onboarding under same capability contract. |
 | MNO-003 | Open | Direct AzamPesa, Mixx by Yas and HaloPesa onboarding where separate merchant contracts justify; per-provider tests and accounting. |
-| BANK-001 | Open | Additional bank onboarding (e.g. CRDB/NMB/NBC) subject to approved API access; statements, balances, collection references and disbursement only where documented. |
+| BANK-001 | Open | Additional bank onboarding (e.g. CRDB/NMB/NBC) subject to approved bank access; statements, balances, collection references and disbursement only where documented. See [NMB-01](#19-nmb-01--nmb-mt940-statement-import-and-erpnext-reconciliation) for NMB statement retrieval. |
 | INT-001 | Open | Evaluate BWH Payments preferred collaboration: external gateway controller, multi-company profile resolution, checkout, status/refund, record_external_payment semantics, callback ownership and ERPNext linkage. One provider implementation and one posting owner. |
 | INT-002 | Open | Verify exact BWH release/commit, Python, Stripe/Pydantic/Braintree and Frappe dependencies on isolated bench; evaluate coexistence with legacy Payments; no forced uninstall or migration. |
 | INT-003 | Open | Legacy frappe/payments bridge only if target ERPNext workflow requires and version compatibility verified; standard Payment Gateway/Payment Request interface; no parallel credentials/account masters. |
@@ -335,3 +335,132 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 
 - **OUT-001 / OUT-002:** Approved AV supplier instructions reserve their amount against the Purchase Invoice. Approval locks the invoice and checks the sum of existing approved instructions, including approvals created before this change. Pending approvals are checked against available capacity at preparation and rechecked at approval. A Payments Administrator can release a pending or approved instruction with a recorded reason. A released instruction remains visible with its audit trail. A replacement uses a new outward Payment Request.
 - The reserved amount controls AV supplier instruction approvals. Manual ERPNext postings and other payment systems can change the invoice balance. The future payout submission path must recheck the reservation and payable immediately before dispatch. Payout limits, provider dispatch, idempotency for provider calls, settlement, and final payment posting remain open.
+## 19. NMB-01 — NMB MT940 Statement Import and ERPNext Reconciliation
+
+**Status:** Open. Execute as one coordinated batch in the order below. `NMB-01.2`–`NMB-01.7` form the engineering delivery. `NMB-01.8`–`NMB-01.9` track bank verification and rollout separately. This batch covers the statement-retrieval portion of `BANK-001`.
+
+**Scope:** Retrieve NMB statements over SFTP and import Bank Transactions for two configured accounts, one TZS and one USD. Finance reconciles them using Mint on ERPNext v15 or Banking on ERPNext v16, according to the installed version and existing approval controls. Payment initiation, fund transfers, additional accounts and other bank integrations are outside this batch.
+
+| ID | Status | Work item and acceptance criteria |
+| --- | --- | --- |
+| NMB-01.1 | Open — bank and site inputs required | Confirm the target Frappe/ERPNext versions and installed reconciliation app, the two company Bank Account mappings, NMB's approved SFTP host and port, username, host-key fingerprint, outbound IP allowlisting, remote directory, file naming, delivery schedule and representative MT940 samples for both currencies. Confirm the approved start date for imports and how NMB identifies corrected statements, reversals and overlapping periods. Record the delivery path for the target version before implementation. |
+| NMB-01.2 | Open | Add an NMB statement-only provider module with company-scoped settings, explicit bank account and currency mappings, and scheduling disabled by default. Store private keys, optional passphrases and other credentials in encrypted storage. Retrieve and decrypt them only when needed for authorized SFTP operations. Verify the pinned bank host key, restrict to read-only access, and fail safely for an unexpected host key, missing credentials or incorrect account configuration. Keep secrets and full account identifiers out of logs and test fixtures. |
+| NMB-01.3 | Open | Schedule retrieval according to NMB's confirmed availability and the site timezone. Track each file and its processing state per configuration, support permission-checked retries and use bounded retries for transient failures. Handle delayed deliveries, interrupted downloads and overlapping workers without losing import progress or processing incomplete files. Keep remote files untouched. |
+| NMB-01.4 | Open | Parse bank-confirmed MT940 variants, including account identifier, currency, statement sequence, dates, debit/credit and reversal indicators, amounts, references, narratives and opening/closing balances. Validate statement totals and the company/account/currency mapping before import. Send malformed, mismatched or conflicting files for operator review with a reason and without partial silent imports. |
+| NMB-01.5 | Open | Import standard ERPNext Bank Transactions as unreconciled items via supported interfaces. Preserve source statement and line provenance and use durable duplicate controls at file and transaction level, scoped to company and bank account. Verify identical reruns, renamed files, overlapping statements and concurrent retries. Preserve legitimate same-date/same-amount transactions. Flag corrections for review without silently editing imported or reconciled rows. |
+| NMB-01.6 | Open | Show last successful run, missing/late statement or import failure, and imported, skipped and rejected counts by authorized company and account. Provide authorized operators with a route to find a failed run and retry it. Reuse existing operations views where suitable and record sanitized failure reasons and timestamps. |
+| NMB-01.7 | Open | Run fixture-driven tests for statement mapping, balances, duplicate/replay behavior, corrections, concurrent execution, interrupted retrieval, invalid host keys and permissions. On the target stack, verify install or migration and demonstrate imported entries in Mint (v15) or Banking (v16). The current `version-16-hotfix` app targets v16. If the deployment is on v15, include a compatible delivery path and v15 verification in this batch before accepting that deployment. Verify the reconciliation workflow can match imported lines to existing vouchers with current permissions. Import alone creates no payment, transfer, journal or GL entry. |
+| NMB-01.8 | Open — live bank access and Finance UAT required | Verify NMB connectivity from the target host. Run a controlled scheduled import for both accounts and compare balances, transaction counts, and debit and credit totals with NMB statements. Re-run a delivered statement and confirm zero duplicate entries. Finance demonstrates reconciliation and signs off for both accounts. |
+| NMB-01.9 | Open — commercial confirmation and UAT required | Deploy and enable scheduling after commercial confirmation and successful connectivity, integration testing and UAT. Confirm the first production import for both accounts. Hand over an operator runbook and orientation covering setup, daily monitoring, exception review, safe retries, key rotation, disabling the schedule and support escalation. |
+
+**Completion:** Link the implementation PR and test results to this batch. Close the production items once the release record includes bank connectivity evidence, Finance sign-off, first production import results and handover. Keep deployment-specific account details and bank credentials in approved private configuration and handover records.
+
+## 20. TCB-STMT — TCB Songoro bank statements and ERPNext reconciliation
+
+**Priority:** 0  
+**Status:** Open for engineering. Internal testing, live bank verification and production activation are pending.  
+**Scheduled backlog eligibility:** Priority 0. Select the Songoro engineering work as one coordinated batch for one PR against `version-16-hotfix`. Include tasks `TCB-STMT-004`–`TCB-STMT-011` and `TCB-STMT-013`–`TCB-STMT-015`. Implement against the documented contract, run automated fixture and available disposable-site checks, and open the PR with the remaining verification recorded. After the PR opens, use `TCB-STMT-012` for internal testing and the controlled pilot. Track bank confirmations separately under `TCB-STMT-001`–`TCB-STMT-003` and production activation under `TCB-STMT-016`. Bank-dependent checks and production approval remain open when access or evidence is pending.
+
+**Pilot:** One TCB Company Bank Account. Start with manual preview and approval, then verify the account's configured pull schedule, automatic import and exact-match reconciliation before production activation.
+
+### How it will work
+
+1. An AV Payments administrator maps one bank-authorized Songoro credential to an ERPNext Company Bank Account and its expected bank account number and currency. The statement request has no account selector. AV Payments checks the account returned by TCB on every fetch. TCB must confirm how the credential is bound to the account.
+2. A finance operator selects the linked Bank Account and a date range in AV Payments and clicks **Fetch Preview**. The server obtains a bearer token through `POST /api/v1/songoro/gateway/auth/token` using `clientId` and `clientSecret`, then calls `GET /api/v1/songoro/gateway/account/statement` with `startDate`, `endDate` and a unique `requestRef`. The PDF lists the Internet UAT origin as `https://uat.tcbbank.co.tz:8443`. TCB must confirm the approved route from the actual ERPNext worker and the production origin.
+3. AV Payments records the run and verifies the bank response. The preview shows the date range, opening and closing balances, credits, debits, new rows, duplicates and exceptions. Wrong account or currency, incomplete coverage and unexplained balance differences block approval. An explicit empty transaction list can pass when the confirmed contract and balances support it.
+4. An authorized reviewer approves a validated run. AV Payments creates standard ERPNext Bank Transactions with the bank reference and a link back to the run. Finance uses **Bank Reconciliation** to match those records with existing Payment Entries, Journal Entries and other supported vouchers. Statement import creates bank evidence and leaves voucher creation and general ledger posting to the normal ERPNext process.
+5. After pilot sign-off, an administrator sets the pull frequency and time for each linked Bank Account. Each run fetches the latest complete banking day and any missed dates, with a configurable overlap for late transactions. Validated scheduled runs automatically create ERPNext Bank Transactions and reconcile eligible existing vouchers. For morning readiness, choose a daily time after TCB makes the prior day's statement available and before Finance starts work.
+6. After import, run ERPNext bank reconciliation for existing submitted Payment Entries and Journal Entries that pass the matching rules below. Leave valid but unmatched or ambiguous Bank Transactions open in the native Bank Reconciliation Tool. A morning summary links Finance to those items and separately identifies any statement window that could not be imported.
+
+The Songoro adapter belongs in its own provider package inside AV Payments TZ. Reuse the existing `Get Statement` capability where it fits and reuse company permissions, secret handling, background jobs and audit conventions. Give statement runs their own lifecycle and account mapping. TCB CMS continues to handle collection references and collection reconciliation under its existing credentials and endpoints.
+
+### Proposed field mapping
+
+| Songoro field | ERPNext or import use | Validation |
+| --- | --- | --- |
+| `accountNumber`, `currency` | Identify the authorized Company Bank Account and denomination | Compare to configured values before staging rows. Preserve leading zeros in account numbers. |
+| `transactionRef` | Original transaction identifier and bank reference | Ask TCB to confirm whether the reference is stable and unique per account, including reversals. Keep it searchable even if a different bank-issued key is needed. |
+| `drCrInd`, `amount` | Proposed `CR` → Deposit, `DR` → Withdrawal | Confirm account perspective and amount-sign rules in UAT. Use decimal values at the account currency precision. |
+| `transactionDate` | Proposed ERPNext Bank Transaction date | Confirm the bank timezone and Finance’s choice of date basis. Preserve the original timestamp. |
+| `valueDate` | Retained source value date | Preserve separately for audit and reconciliation. |
+| `narration` | ERPNext description | Restrict visibility to authorized users and keep narrations out of operational logs. |
+| `runningBalance` | Row evidence and optional running balance check | Check against documented sequence and semantics once TCB confirms them. |
+| `openingBalance`, `closingBalance`, response dates, `requestRef`, `responseRef` | Import run controls and audit evidence | Validate request correlation and coverage against the confirmed response contract. Verify opening + deposits − withdrawals = closing for a complete window. |
+
+### Statement pull schedule per Bank Account
+
+| Setting | Behavior |
+| --- | --- |
+| Enable scheduled pull | An administrator enables or pauses the schedule independently for each ERPNext Bank Account. |
+| Frequency | Support Daily and Weekly initially. For Weekly, require a day of the week. |
+| Pull time | Set a local time for the account using `Africa/Dar_es_Salaam`. Display the next scheduled run in the same timezone. |
+| Missed runs | At the next available run, retrieve complete dates from the last successfully imported date, within bank API limits. Existing overlap and duplicate checks still apply. |
+
+A scheduled pull runs the same validation, import and reconciliation workflow as the overnight pilot. A schedule change updates the next due run and preserves imported coverage and audit history. Prevent duplicate or overlapping execution for the same account, including when a retry or manual backfill is already in progress.
+
+### Scheduled reconciliation and morning review
+
+| Result | Scheduled action | Finance review |
+| --- | --- | --- |
+| One eligible voucher and one eligible statement line share a verified reference, exact remaining amount and direction, company, bank account and currency, within the configured date window | Recheck eligibility at allocation and reconcile the existing voucher through ERPNext. Record the rule, voucher and amount. | Reconciled Bank Transaction. |
+| No eligible voucher, more than one candidate, repeated reference, amount mismatch or a split, combined or partially allocated payment | Import the Bank Transaction and leave it unreconciled. | Finance sees the reason and reviews or records the appropriate voucher in ERPNext. |
+| Source statement fails account, coverage, duplicate-conflict or balance validation | Block the affected import window and raise an exception. | Finance sees which dates are missing and why. |
+
+Use an exact bank or payment reference confirmed in UAT. Keep the original Songoro transaction ID for deduplication. Confirm whether TCB returns a reference that already exists on ERPNext vouchers. The documented statement schema has a transaction reference and narration, so the matching rule depends on real examples of how those values correspond to ERPNext. Where Finance posts a missing voucher later, recheck still-open imported rows within a configurable lookback or through an authorized rerun. The job leaves existing allocations in place and never creates payment or journal vouchers. Use ERPNext's supported reconciliation methods so standard clearance and allocation behavior applies.
+
+### Execution batches
+
+The groups below describe sequencing inside the engineering PR and the follow-up checks. Fixture-based development can start from the supplied specification. Record unresolved bank semantics as verification items and keep live operation disabled until they are confirmed.
+
+#### TCB-STMT-01 — Confirm the bank contract and pilot setup
+
+- **TCB-STMT-001** Obtain bank-issued UAT credentials, approved HTTPS route and production onboarding requirements. Confirm allowlisting or VPN, TLS, and reachability from the ERPNext job worker. Verify which settlement, trust or operating account the credentials actually expose.
+- **TCB-STMT-002** Confirm date inclusivity, timezone, transaction ordering, size/window limits, pagination or truncation signals, latest complete banking day, history retention and late arrivals. Confirm reference format, correlation, business/HTTP errors, retry and rate limits, and whether a retry reuses the bank request reference.
+- **TCB-STMT-003** Obtain sanitized, coherent samples covering debit, credit, fees, transfers, reversals, an empty day and overlapping ranges. Confirm required response fields, amount signs, account/currency, balance rules, reference uniqueness and how revised rows are represented. Finance selects the pilot account and agrees the posting-date mapping and initial import boundary. Verify bank references against real submitted Payment Entries and Journal Entries, confirm the date tolerance and morning cutoff, and capture examples that should stay unmatched.
+
+**Exit:** Bank-confirmed contract and a coherent reference statement for the pilot. The PDF labels the operation mock, omits mandatory response guarantees and shows an inconsistent example. Its opening balance of TZS 5,000,000 less the single TZS 110,000 debit gives TZS 4,890,000, while the example closing balance is TZS 4,930,000 and the row running balance is TZS 11,000. Use that example as a rejection fixture.
+
+#### TCB-STMT-02 — Configure Songoro and build the read-only client
+
+- **TCB-STMT-004** Add environment-specific account configuration, encrypted credentials, explicit statement enablement and scoped roles. Restrict endpoints to approved TLS origins, including the confirmed UAT port, and configure bounded timeouts. Add a connection check with masked account diagnostics.
+- **TCB-STMT-005** Implement token acquisition, short-lived token caching scoped to credentials and environment, reacquisition when expired, and the statement fetch. Validate dates and request references, enforce response bounds and classify authentication, transport, rate-limit, malformed response and bank business errors. Retry transient failures within agreed limits and redact secrets and account details from logs.
+- **TCB-STMT-006** Normalize the response and row fields into a bank-statement result. Preserve bank request and response references and date range. Cover successful, empty, missing-field, malformed, wrong-account/wrong-currency and failure responses with fixtures. Run TCB CMS collection and reconciliation regression tests.
+
+**Exit:** A scoped connection can fetch and normalize a statement in the test environment. Sandbox fixtures and UAT execution are recorded separately.
+
+#### TCB-STMT-03 — Stage and validate statement runs
+
+- **TCB-STMT-007** Build the manual **Fetch Preview** and persistent run/row evidence with account, requester, source, date range, references, amounts, totals, per-row results, retry history and error reasons. Restrict evidence by company and role and apply an agreed retention policy to any retained raw payloads.
+- **TCB-STMT-008** Validate success, scope, completeness, required fields, control totals and balance checks. Block import for missing or repeated pages, invalid directions or dates, amount precision errors, unexplained balance differences and unresolved identity or row-data conflicts. Distinguish an explicit empty range from a missing transaction list.
+- **TCB-STMT-009** Resolve stable row identity under provider, environment and bank-account scope. Detect identical replays across overlapping windows and compare candidates with existing Bank Transactions, including prior manual imports. Give finance a way to review uncertain historical matches. Treat a changed row with the same identity as an exception and preserve the original evidence.
+
+**Exit:** Finance can preview a range with explainable row and balance counts. A failed validation creates no ERPNext Bank Transactions.
+
+#### TCB-STMT-04 — Approve, import and reconcile a manual pilot
+
+- **TCB-STMT-010** Implement permission-checked **Approve & Import** for an unchanged validated run. Recheck account mapping and deduplication at import, use a database uniqueness guarantee for stable source keys and serialize imports per account as needed. Create Bank Transactions through supported ERPNext APIs. Preserve source links and make interruption and retry safe.
+- **TCB-STMT-011** Link the run to the native Bank Transaction list and Bank Reconciliation. Verify finance can match existing vouchers and review unmatched fees, reversals and transfers. Verify settlement credits from TCB CMS can be matched to existing accounting without creating another receipt. Include role and cross-company isolation tests.
+- **TCB-STMT-012** After the engineering PR opens, test the full flow internally on a disposable ERPNext site with sanitized data. Verify manual import, per-account scheduling, exact-match reconciliation and Finance review. Then pilot one account for a small approved period once TCB access and coherent reference statements are available. Compare row counts, debit/credit totals and opening/closing balances with the official statement. Replay the range, import an overlap, exercise concurrent imports and interruption recovery, and test prior manual rows. Document how finance handles corrections, retries and disablement.
+
+**Exit:** Signed-off import totals, zero duplicate Bank Transactions on replay, and successful native reconciliation with no additional accounting vouchers generated by the importer.
+
+#### TCB-STMT-05 — Configure account schedules and automate import, reconciliation and morning handoff
+
+- **TCB-STMT-013** Add an editable schedule for each Bank Account, disabled by default, with independent enablement, frequency, weekly day where applicable, and local pull time. Use a shared dispatcher to queue due accounts independently, show the last and next run, and prevent duplicate or overlapping account jobs. Test two accounts with different schedules, a schedule change, pausing and resuming, and a missed dispatch. For an enabled account, fetch the latest completed bank date, missed windows and a configurable overlap. Auto-import validated scheduled runs under the approved configuration. Track the last successful fetch and contiguous imported coverage separately, including verified empty days. Keep manual preview available for investigation and controlled backfill.
+- **TCB-STMT-014** Reconcile one-to-one matches with existing submitted vouchers through ERPNext's supported reconciliation methods. Require the validated reference and matching criteria above. At allocation time recheck both the remaining bank-transaction amount and voucher availability, and serialize concurrent attempts where needed. Test repeated references, wrong account and direction, split or partial items, concurrent/manual reconciliation, retries, and a missing voucher posted after the original run. Persist reconciliation progress separately so a failed matching job can resume against already imported rows without duplicating imports or allocations.
+- **TCB-STMT-015** Show a morning summary by account with statement coverage, imported, reconciled and outstanding counts, exceptions and links to ERPNext Bank Reconciliation. Add bounded retries, stale-feed alerts, pause and backfill controls. Test a late bank feed, a reconciliation worker failure, and recovery after the morning cutoff so Finance can distinguish a delayed feed from a genuine empty day.
+- **TCB-STMT-016** After the engineering PR opens and internal testing passes, verify the approved production route and observe pilot scheduled cycles against the official statement. Obtain Finance sign-off and release approval before enabling the production schedule.
+
+**Exit:** Each account runs on its configured schedule. For accounts scheduled before the agreed morning cutoff, validated statement lines are imported, eligible existing vouchers are reconciled, and the remaining Bank Transactions are open for Finance. If the bank feed or job is delayed, Finance can see the affected dates and the current state. Repeat runs do not create duplicate transactions or allocations.
+
+### Scope and repository alignment
+
+- Track this as a dedicated Songoro statement batch series against `ARCH-002`, `ARCH-006`, `ARCH-007`, `ARCH-008` and `ERP-006`. The statement work contributes to those wider requirements. The existing `TCB-001` CMS live/UAT items have their own acceptance criteria.
+- Initial scope is account-statement retrieval and reconciliation evidence. Balance inquiry, transfers, utility and merchant payments, callbacks, automatic creation of accounting vouchers, and a new CSV/XLSX importer are outside this delivery. Finance can continue to use ERPNext's existing statement import for contingency with duplicate review on resumption.
+- Proposed first engineering deliverable is one manual date-range import for a single account. Unattended import and reconciliation on each configured schedule follow finance sign-off.
+
+### References
+
+- [TCB Songoro Gateway API, revision 1.1, pages 3–6](https://drive.google.com/file/d/1t1WhkC-I1_6M-WMPlcbfQsqs16Ri970V/view)
+- [AV Payments TZ provider contracts](https://github.com/Aakvatech-Limited/av_payments_tz/blob/version-16-hotfix/av_payments_tz/core/contracts.py)
+- [ERPNext Bank Transaction](https://docs.frappe.io/erpnext/bank-transaction) and [Bank Reconciliation](https://docs.frappe.io/erpnext/bank-reconciliation)
