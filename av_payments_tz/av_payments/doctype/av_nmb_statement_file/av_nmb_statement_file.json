@@ -1,0 +1,121 @@
+{
+  "doctype": "DocType",
+  "name": "AV NMB Statement File",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "autoname": "field:file_key",
+  "allow_rename": 0,
+  "track_changes": 0,
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "field_order": [
+    "file_key",
+    "feed",
+    "company",
+    "bank_account",
+    "currency",
+    "status",
+    "latest_statement_date",
+    "remote_key",
+    "imported_count",
+    "skipped_count",
+    "last_error"
+  ],
+  "fields": [
+    {
+      "fieldname": "file_key",
+      "fieldtype": "Data",
+      "label": "File Key",
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "feed",
+      "fieldtype": "Link",
+      "label": "Feed",
+      "reqd": 1,
+      "options": "AV NMB Statement Feed"
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Company"
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Bank Account"
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Select",
+      "label": "Currency",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "TZS\nUSD"
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "read_only": 1,
+      "in_list_view": 1,
+      "options": "Processed\nRejected"
+    },
+    {
+      "fieldname": "latest_statement_date",
+      "fieldtype": "Date",
+      "label": "Latest Statement Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "remote_key",
+      "fieldtype": "Data",
+      "label": "Remote Name Fingerprint",
+      "read_only": 1
+    },
+    {
+      "fieldname": "imported_count",
+      "fieldtype": "Int",
+      "label": "Imported Count",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "skipped_count",
+      "fieldtype": "Int",
+      "label": "Skipped Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Data",
+      "label": "Last Error",
+      "read_only": 1,
+      "in_list_view": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    }
+  ]
+}

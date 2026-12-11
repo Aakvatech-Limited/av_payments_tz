@@ -16,6 +16,9 @@
     },
     {
       "card": "AV Supplier Disbursements Pending Approval"
+    },
+    {
+      "card": "AV NMB Feeds Requiring Attention"
     }
   ],
   "charts": [
@@ -25,6 +28,10 @@
     },
     {
       "chart": "AV Collected TZS by Provider",
+      "width": "Half"
+    },
+    {
+      "chart": "AV NMB Files by Status",
       "width": "Half"
     }
   ]

@@ -25,3 +25,5 @@ ERPNext permissions apply independently when using Company, Sales Invoice, Bank 
 - [TCB CMS setup, mappings and UAT](docs/tcb-cms.md)
 - [Contributing and releases](CONTRIBUTING.md)
 - [Backlog and verification status](backlog.md)
+
+- [NMB statement feeds and reconciliation](docs/nmb-statements.md)

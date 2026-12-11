@@ -35,8 +35,20 @@ def verify_install(*, upgraded=False):
     records = {
         "AV Payment Provider": ["tcb_cms", "selcom", "azampay"],
         "Role": [ADMIN, OPERATOR, AUDITOR],
-        "DocType": [SETTINGS, CONFIG, TRANSACTION, RUN, ITEM, EVENT, disbursement.DISBURSEMENT],
         "Dock": ["av_payments_tz"],
+        "DocType": [
+            SETTINGS,
+            CONFIG,
+            TRANSACTION,
+            RUN,
+            ITEM,
+            EVENT,
+            disbursement.DISBURSEMENT,
+            "AV NMB Statement Feed",
+            "AV NMB Statement File",
+            "AV NMB Statement Receipt",
+            "AV NMB Statement Line",
+        ],
         "Sidebar": ["AV Payments"],
         "Workspace": ["AV Payments"],
         "Dashboard": ["AV Payment Operations"],
@@ -45,9 +57,18 @@ def verify_install(*, upgraded=False):
             "AV Collections Failed or In Review",
             "AV Collections Unreconciled",
             "AV Supplier Disbursements Pending Approval",
+            "AV NMB Feeds Requiring Attention",
         ],
-        "Dashboard Chart": ["AV Collections by Status", "AV Collected TZS by Provider"],
-        "Dashboard Chart Source": ["AV Collections by Status Source", "AV Collected TZS by Provider Source"],
+        "Dashboard Chart": [
+            "AV Collections by Status",
+            "AV Collected TZS by Provider",
+            "AV NMB Files by Status",
+        ],
+        "Dashboard Chart Source": [
+            "AV Collections by Status Source",
+            "AV Collected TZS by Provider Source",
+            "AV NMB Files by Status Source",
+        ],
     }
     for doctype, names in records.items():
         for name in names:

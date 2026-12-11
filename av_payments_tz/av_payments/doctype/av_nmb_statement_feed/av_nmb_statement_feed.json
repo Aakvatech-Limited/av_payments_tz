@@ -1,0 +1,304 @@
+{
+  "doctype": "DocType",
+  "name": "AV NMB Statement Feed",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "autoname": "field:feed_title",
+  "allow_rename": 0,
+  "track_changes": 0,
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "field_order": [
+    "feed_title",
+    "company",
+    "bank_account",
+    "currency",
+    "enabled",
+    "schedule_enabled",
+    "import_from",
+    "bank_connection",
+    "host",
+    "port",
+    "username",
+    "host_public_key",
+    "private_key_base64",
+    "private_key_passphrase",
+    "remote_directory",
+    "file_pattern",
+    "statement_account",
+    "encoding",
+    "use_stable_bank_reference",
+    "delivery_window",
+    "delivery_days",
+    "delivery_time",
+    "statement_lag_days",
+    "import_status",
+    "last_status",
+    "last_checked_at",
+    "last_successful_at",
+    "latest_statement_date",
+    "last_processed_files",
+    "last_rejected_files",
+    "last_error",
+    "attempt_date",
+    "attempts",
+    "next_attempt"
+  ],
+  "fields": [
+    {
+      "fieldname": "feed_title",
+      "fieldtype": "Data",
+      "label": "Feed Title",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Company"
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "Bank Account",
+      "unique": 1
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Select",
+      "label": "Currency",
+      "reqd": 1,
+      "in_list_view": 1,
+      "options": "TZS\nUSD"
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "0"
+    },
+    {
+      "fieldname": "schedule_enabled",
+      "fieldtype": "Check",
+      "label": "Schedule Enabled",
+      "default": "0"
+    },
+    {
+      "fieldname": "import_from",
+      "fieldtype": "Date",
+      "label": "Import From",
+      "reqd": 1
+    },
+    {
+      "fieldname": "bank_connection",
+      "fieldtype": "Section Break",
+      "label": "Bank Connection"
+    },
+    {
+      "fieldname": "host",
+      "fieldtype": "Data",
+      "label": "Host",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "port",
+      "fieldtype": "Int",
+      "label": "Port",
+      "reqd": 1,
+      "default": "22",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "username",
+      "fieldtype": "Data",
+      "label": "Username",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "host_public_key",
+      "fieldtype": "Small Text",
+      "label": "Host Public Key",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "private_key_base64",
+      "fieldtype": "Password",
+      "label": "Private Key (Base64)",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "private_key_passphrase",
+      "fieldtype": "Password",
+      "label": "Private Key Passphrase",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "remote_directory",
+      "fieldtype": "Data",
+      "label": "Remote Directory",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "file_pattern",
+      "fieldtype": "Data",
+      "label": "File Pattern",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "statement_account",
+      "fieldtype": "Data",
+      "label": "MT940 Account Identifier",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "encoding",
+      "fieldtype": "Select",
+      "label": "Encoding",
+      "reqd": 1,
+      "permlevel": 1,
+      "default": "utf-8",
+      "options": "utf-8\ncp1252\niso-8859-1"
+    },
+    {
+      "fieldname": "use_stable_bank_reference",
+      "fieldtype": "Check",
+      "label": "Use Stable Bank Reference",
+      "permlevel": 1,
+      "default": "0",
+      "description": "Enable only when NMB confirms a unique, stable bank reference on each transaction."
+    },
+    {
+      "fieldname": "delivery_window",
+      "fieldtype": "Section Break",
+      "label": "Delivery Window"
+    },
+    {
+      "fieldname": "delivery_days",
+      "fieldtype": "Data",
+      "label": "Delivery Days",
+      "description": "ISO weekdays separated by commas. Monday is 1 and Sunday is 7."
+    },
+    {
+      "fieldname": "delivery_time",
+      "fieldtype": "Time",
+      "label": "Delivery Time"
+    },
+    {
+      "fieldname": "statement_lag_days",
+      "fieldtype": "Int",
+      "label": "Statement Lag Days",
+      "default": "0",
+      "description": "Maximum expected age of the latest statement closing date in calendar days."
+    },
+    {
+      "fieldname": "import_status",
+      "fieldtype": "Section Break",
+      "label": "Import Status"
+    },
+    {
+      "fieldname": "last_status",
+      "fieldtype": "Select",
+      "label": "Last Status",
+      "read_only": 1,
+      "in_list_view": 1,
+      "options": "Never Run\nImported\nStatement Late\nNeeds Review\nRetry Scheduled\nFailed",
+      "default": "Never Run"
+    },
+    {
+      "fieldname": "last_checked_at",
+      "fieldtype": "Datetime",
+      "label": "Last Checked At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_successful_at",
+      "fieldtype": "Datetime",
+      "label": "Last Successful At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "latest_statement_date",
+      "fieldtype": "Date",
+      "label": "Latest Statement Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_processed_files",
+      "fieldtype": "Int",
+      "label": "Last Processed Files",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_rejected_files",
+      "fieldtype": "Int",
+      "label": "Last Rejected Files",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Data",
+      "label": "Last Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "attempt_date",
+      "fieldtype": "Date",
+      "label": "Attempt Date",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "attempts",
+      "fieldtype": "Int",
+      "label": "Attempts",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "next_attempt",
+      "fieldtype": "Datetime",
+      "label": "Next Attempt",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1,
+      "create": 1,
+      "write": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Administrator",
+      "permlevel": 1,
+      "read": 1,
+      "write": 1
+    }
+  ],
+  "title_field": "feed_title",
+  "show_title_field_in_link": 1,
+  "search_fields": "bank_account,company"
+}

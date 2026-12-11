@@ -1,0 +1,26 @@
+{
+  "doctype": "Dashboard Chart",
+  "name": "AV NMB Files by Status",
+  "module": "AV Payments",
+  "chart_name": "AV NMB Files by Status",
+  "chart_type": "Custom",
+  "document_type": "AV NMB Statement File",
+  "source": "AV NMB Files by Status Source",
+  "type": "Bar",
+  "timeseries": 0,
+  "filters_json": "[]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "roles": [
+    {
+      "role": "AV Payments Administrator"
+    },
+    {
+      "role": "AV Payments Operator"
+    },
+    {
+      "role": "AV Payments Auditor"
+    }
+  ]
+}
