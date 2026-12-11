@@ -75,22 +75,28 @@ class Merchant:
                 raise ValueError("invalid_merchant_text")
 
 
-def encode(merchant, amount, *, dynamic=False, reference=None):
+def encode(merchant, amount=None, *, dynamic=False, reference=None, store_label=None, terminal_label=None):
     merchant.validate()
     if dynamic and not reference:
         raise ValueError("reference_required")
     if reference and len(reference) > 25:
         raise ValueError("reference_too_long")
-    value = format(amount_value(amount), "f")
+    if dynamic and amount is None:
+        raise ValueError("amount_required")
+    value = format(amount_value(amount), "f") if amount is not None else None
     account = tlv("00", DOMAIN) + tlv("01", merchant.acquirer_id) + tlv("02", merchant.merchant_id)
     fields = [
         ("00", "01"), ("01", "12" if dynamic else "11"), ("26", account),
         ("52", merchant.mcc), ("53", "834"), ("54", value), ("58", "TZ"),
         ("59", merchant.name), ("60", merchant.city), ("61", merchant.postal_code"),
     ]
-    if reference:
-        fields.append(("62", tlv("01", reference)))
-    body = "".join(tlv(tag, item) for tag, item in fields) + "6304"
+    additional = [(tag, item) for tag, item in (("01", reference), ("03", store_label), ("07", terminal_label))
+                  if item is not None]
+    if any(len(item) > 25 for _, item in additional):
+        raise ValueError("additional_data_too_long")
+    if additional:
+        fields.append(("62", "".join(tlv(tag, item) for tag, item in additional)))
+    body = "".join(tlv(tag, item) for tag, item in fields if item is not None) + "6304"
     return body + crc(body)
 
 
@@ -100,8 +106,8 @@ def decode(payload):
         raise ValueError("invalid_order")
     if not re.fullmatch(r"[0-9A-F]{4}", fields["63"]) or crc(payload[:-4]) != fields["63"]:
         raise ValueError("invalid_crc")
-    required = {"00", "01", "26", "52", "53", "54", "58", "59", "60", "61", "63"}
-    if not required <= fields.keys() or fields.keys() - required - {"62"}:
+    required = {"00", "01", "26", "52", "53", "58", "59", "60", "61", "63"}
+    if not required <= fields.keys() or fields.keys() - required - {"54", "62"}:
         raise ValueError("unsupported_or_missing_tag")
     if fields["00"] != "01" or fields["01"] not in ("11", "12"):
         raise ValueError("invalid_version_or_mode")
@@ -114,9 +120,9 @@ def decode(payload):
                         fields["52"], fields["61"])
     merchant.validate()
     additional = parse(fields["62"]) if "62" in fields else {}
-    if set(additional) - {"01"} or any(len(item) > 25 for item in additional.values()):
+    if set(additional) - {"01", "03", "07"} or any(len(item) > 25 for item in additional.values()):
         raise ValueError("unsupported_additional_data")
     reference = additional.get("01")
-    if fields["01"] == "12" and not reference:
+    if fields["01"] == "12" and (not reference or "54" not in fields):
         raise ValueError("reference_required")
-    return merchant, amount_value(fields["54"]), fields["01"] == "12", reference
+    return merchant, amount_value(fields["54"]) if "54" in fields else None, fields["01"] == "12", reference
