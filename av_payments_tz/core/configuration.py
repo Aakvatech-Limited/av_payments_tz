@@ -84,6 +84,10 @@ def validate_configuration(doc):
                     "Create a new configuration to change the identity or ledger mapping of a used route."
                 )
 
+    if doc.get("tanqr_enabled"):
+        candidate = ADAPTERS.get(doc.provider)
+        if not candidate or "Generate TANQR" not in candidate.capabilities:
+            frappe.throw("This provider has no verified TANQR acquiring capability.")
     operations = configured_operations(doc)
     if doc.provider == "azampay":
         if doc.enabled or doc.receive_notifications:
