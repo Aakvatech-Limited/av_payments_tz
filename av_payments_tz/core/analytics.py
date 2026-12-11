@@ -46,3 +46,12 @@ def collected_tzs_by_provider():
         "labels": [row.provider for row in rows],
         "datasets": [{"name": "TZS", "values": [float(row.total) for row in rows]}],
     }
+
+
+@frappe.whitelist()
+def tanqr_by_status():
+    rows = recent_groups("tanqr_generated_at", "status", "COUNT", "*")
+    return {
+        "labels": [row.status for row in rows],
+        "datasets": [{"name": "QR snapshots (last 30 days)", "values": [int(row.total) for row in rows]}],
+    }
