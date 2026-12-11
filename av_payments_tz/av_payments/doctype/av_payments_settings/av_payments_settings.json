@@ -10,6 +10,7 @@
     "allow_production",
     "enable_native_payment_requests",
     "enable_hosted_checkout",
+    "enable_checkout_handoff",
     "controls_column",
     "max_attempts",
     "retry_base_seconds",
@@ -57,6 +58,14 @@
       "fieldtype": "Check",
       "label": "Enable Sandbox Hosted Checkout",
       "default": "0"
+    },
+    {
+      "fieldname": "enable_checkout_handoff",
+      "fieldtype": "Check",
+      "label": "Enable Sandbox Customer Checkout Links",
+      "description": "Allow staff to share an expiring link to an existing sandbox order.",
+      "default": "0",
+      "depends_on": "enable_hosted_checkout"
     },
     {
       "fieldname": "controls_column",
