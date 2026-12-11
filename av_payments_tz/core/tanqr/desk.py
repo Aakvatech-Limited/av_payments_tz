@@ -6,6 +6,8 @@ from frappe.utils import getdate, now_datetime
 from av_payments_tz.core.access import ADMIN, OPERATOR, require_company, require_role
 from av_payments_tz.core.configuration import CONFIG, TRANSACTION, active_adapter, settings_for_work
 from av_payments_tz.core.contracts import CREATE, TANQR, ProviderError, money
+from av_payments_tz.core.tanqr.codec import decode
+from av_payments_tz.core.tanqr.profile import configured_merchant
 from av_payments_tz.core.tanqr.renderer import png_data_uri
 from av_payments_tz.core.tanqr.service import issue
 
@@ -56,20 +58,20 @@ def context(tx):
     if TANQR not in adapter.capabilities:
         raise ProviderError("tanqr_unsupported")
     check_source(tx)
-    return adapter
+    return adapter, configured_merchant(cfg)
 
 
-def snapshot(tx, adapter, *, create):
+def snapshot(tx, adapter, merchant, *, create):
     if tx.tanqr_payload:
-        from av_payments_tz.core.tanqr.codec import decode
-
-        _, amount, dynamic, reference = decode(tx.tanqr_payload)
-        if not dynamic or amount != money(tx.amount) or not reference:
+        actual, amount, dynamic, reference = decode(tx.tanqr_payload)
+        if actual != merchant or not dynamic or amount != money(tx.amount) or not reference:
             raise ProviderError("tanqr_snapshot_mismatch")
         return tx.tanqr_payload
     if not create:
         return None
     payload = issue(adapter, tx)
+    if decode(payload)[0] != merchant:
+        raise ProviderError("tanqr_merchant_mismatch")
     tx.tanqr_payload = payload
     tx.tanqr_generated_at = now_datetime()
     tx.save(ignore_permissions=True)
@@ -81,8 +83,8 @@ def show(name):
     require_role(ADMIN, OPERATOR)
     tx = frappe.get_doc(TRANSACTION, name, for_update=True)
     try:
-        adapter = context(tx)
-        payload = snapshot(tx, adapter, create=True)
+        adapter, merchant = context(tx)
+        payload = snapshot(tx, adapter, merchant, create=True)
         return {"image": png_data_uri(payload), "amount": str(money(tx.amount)), "currency": tx.currency}
     except (ProviderError, ValueError) as error:
         frappe.throw(f"TANQR unavailable ({getattr(error, 'code', 'invalid_payload')}).")
@@ -120,7 +122,7 @@ def tanqr_print_image(doctype, name):
         return ""
     tx = frappe.get_doc(TRANSACTION, rows[0])
     try:
-        payload = snapshot(tx, context(tx), create=False)
+        payload = snapshot(tx, *context(tx), create=False)
         return png_data_uri(payload) if payload else ""
     except (ProviderError, ValueError):
         return ""
