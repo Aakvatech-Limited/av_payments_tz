@@ -362,7 +362,7 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 ## 20. TCB-STMT — TCB Songoro bank statements and ERPNext reconciliation
 
 **Priority:** 0  
-**Status:** Open for engineering. Internal testing, live bank verification and production activation are pending.  
+**Status:** Engineering implementation is available for review. Internal testing, live bank verification and production activation are pending. See the [Songoro setup and verification guide](docs/tcb-songoro-statements.md).
 **Scheduled backlog eligibility:** Priority 0. Select the Songoro engineering work as one coordinated batch for one PR against `version-16-hotfix`. Include tasks `TCB-STMT-004`–`TCB-STMT-011` and `TCB-STMT-013`–`TCB-STMT-015`. Implement against the documented contract, run automated fixture and available disposable-site checks, and open the PR with the remaining verification recorded. After the PR opens, use `TCB-STMT-012` for internal testing and the controlled pilot. Track bank confirmations separately under `TCB-STMT-001`–`TCB-STMT-003` and production activation under `TCB-STMT-016`. Bank-dependent checks and production approval remain open when access or evidence is pending.
 
 **Pilot:** One TCB Company Bank Account. Start with manual preview and approval, then verify the account's configured pull schedule, automatic import and exact-match reconciliation before production activation.

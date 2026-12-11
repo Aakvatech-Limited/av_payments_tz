@@ -96,6 +96,7 @@ jobs:
           bench --site payments.local set-config allow_tests 1 --parse
           bench --site payments.local execute av_payments_tz.tests.smoke.verify_flow
           bench --site payments.local execute av_payments_tz.tests.nmb_smoke.verify_statement_flow
+          bench --site payments.local execute av_payments_tz.tests.songoro_smoke.verify_statement_flow
       - name: Verify upgrade from the pull request base
         if: github.event_name == 'pull_request'
         env:
@@ -116,6 +117,7 @@ jobs:
           bench --site payments-upgrade.local migrate
           bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_upgrade
           bench --site payments-upgrade.local execute av_payments_tz.tests.nmb_smoke.verify_statement_flow
+          bench --site payments-upgrade.local execute av_payments_tz.tests.songoro_smoke.verify_statement_flow
       - name: Verify uninstall
         run: |
           cd "$RUNNER_TEMP/payments-bench"

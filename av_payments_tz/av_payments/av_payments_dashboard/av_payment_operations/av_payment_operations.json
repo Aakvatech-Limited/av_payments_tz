@@ -19,6 +19,9 @@
     },
     {
       "card": "AV NMB Feeds Requiring Attention"
+    },
+    {
+      "card": "AV Songoro Delayed Feeds"
     }
   ],
   "charts": [
@@ -32,6 +35,10 @@
     },
     {
       "chart": "AV NMB Files by Status",
+      "width": "Half"
+    },
+    {
+      "chart": "AV Songoro Runs by Status",
       "width": "Half"
     }
   ]
