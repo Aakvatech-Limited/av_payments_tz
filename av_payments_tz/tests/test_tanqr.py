@@ -25,6 +25,15 @@ class TestTANQR(unittest.TestCase):
         self.assertEqual(decode(encode(self.merchant, "20.50")),
                          (self.merchant, Decimal("20.50"), False, None))
 
+    def test_amountless_static(self):
+        payload = encode(self.merchant, store_label="00112349", terminal_label="11002")
+        self.assertEqual(decode(payload), (self.merchant, None, False, None))
+        self.assertEqual(parse(parse(payload)["62"]), {"03": "00112349", "07": "11002"})
+
+    def test_dynamic_requires_amount(self):
+        with self.assertRaises(ValueError):
+            encode(self.merchant, dynamic=True, reference="123")
+
     def test_malformed(self):
         for value in ("", "000201000201", "000401", "0000", "AA0201", "0002a"):
             with self.subTest(value=value), self.assertRaises(ValueError):
