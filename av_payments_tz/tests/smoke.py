@@ -1,5 +1,6 @@
 """Bench tests for a disposable ERPNext site with allow_tests enabled."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from secrets import randbelow
@@ -194,23 +195,28 @@ def make_configuration():
     )
 
 
-def send_notification(cfg, reference, token, **overrides):
+def send_notification(cfg, reference, token, *, duplicate_status=False, **overrides):
     previous = getattr(frappe.local, "request", None)
+    payload = {
+        "status": 0,
+        "param": {
+            "transaction_id": "MOCK-N1",
+            "reference": reference,
+            "account_no": cfg.tcb_cms_settings[0].profile_id,
+            "amount": "100.00",
+            "currency": "TZS",
+            "transaction_date": "2026-12-01T15:30:00+03:00",
+            **overrides,
+        },
+    }
+    body = json.dumps(payload)
+    if duplicate_status:
+        body = '{"status":1,' + body[1:]
     builder = EnvironBuilder(
         method="POST",
         headers={"X-AV-Payments-Token": token},
-        json={
-            "status": 0,
-            "param": {
-                "transaction_id": "MOCK-N1",
-                "reference": reference,
-                "account_no": cfg.tcb_cms_settings[0].profile_id,
-                "amount": "100.00",
-                "currency": "TZS",
-                "transaction_date": "2026-12-01T15:30:00+03:00",
-                **overrides,
-            },
-        },
+        content_type="application/json",
+        data=body,
     )
     try:
         frappe.local.request = Request(builder.get_environ())
@@ -742,9 +748,24 @@ def verify_flow():
             jobs.process(TRANSACTION, name)
         assert frappe.db.get_value(TRANSACTION, name, "status") == "Pending"
         assert send_notification(first, reference, "invalid").status_code == 401
+        assert send_notification(first, reference, "A" * 43, duplicate_status=True).status_code == 400
+        assert (
+            send_notification(
+                first, reference, "A" * 43, transaction_date="0001-01-01T00:00:00+01:00"
+            ).status_code
+            == 400
+        )
+        assert not frappe.db.exists(EVENT, {"transaction": name})
         assert send_notification(first, reference, "A" * 43).get_json()["Status"] == 0
         assert send_notification(first, reference, "A" * 43).get_json()["Status"] == 0
+        assert (
+            send_notification(first, reference, "A" * 43, transaction_date="2026-12-01T12:30:00Z").get_json()[
+                "Status"
+            ]
+            == 0
+        )
         assert send_notification(first, reference, "A" * 43, amount="99.00").status_code == 409
+        assert send_notification(first, "OTHER-REFERENCE", "A" * 43).status_code == 409
         assert send_notification(first, reference, "A" * 43, account_no="0").status_code == 400
         assert frappe.db.count(EVENT, {"transaction": name}) == 1
         assert frappe.db.get_value(TRANSACTION, name, "status") == "Pending"
