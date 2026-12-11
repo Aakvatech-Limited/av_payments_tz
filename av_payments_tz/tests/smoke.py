@@ -31,7 +31,7 @@ from av_payments_tz.providers.selcom.adapter import Selcom, encode
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 
 
-def verify_install():
+def verify_install(expected_selcom_enabled=False):
     records = {
         "AV Payment Provider": ["tcb_cms", "selcom", "azampay"],
         "Role": [ADMIN, OPERATOR, AUDITOR],
@@ -86,9 +86,15 @@ def verify_install():
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
     assert not frappe.get_single(SETTINGS).enable_native_payment_requests
     assert not frappe.get_single(SETTINGS).enable_hosted_checkout
-    assert not frappe.db.get_value("AV Payment Provider", "selcom", "enabled")
+    assert bool(frappe.db.get_value("AV Payment Provider", "selcom", "enabled")) == expected_selcom_enabled
     assert not frappe.db.get_value("AV Payment Provider", "azampay", "enabled")
     assert frappe.get_meta(TRANSACTION).get_field("payment_request").options == "Payment Request"
+
+
+def verify_upgrade():
+    # The base workflow enables Selcom to exercise checkout. Migration must preserve that setting.
+    verify_install(expected_selcom_enabled=True)
+    verify_legacy_evidence()
 
 
 def verify_legacy_evidence():
