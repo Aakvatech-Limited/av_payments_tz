@@ -88,6 +88,12 @@ def validate_configuration(doc):
         candidate = ADAPTERS.get(doc.provider)
         if not candidate or "Generate TANQR" not in candidate.capabilities:
             frappe.throw("This provider has no verified TANQR acquiring capability.")
+        from av_payments_tz.core.tanqr.profile import configured_merchant
+
+        try:
+            configured_merchant(doc)
+        except ProviderError as error:
+            frappe.throw(f"Invalid TANQR configuration ({error.code}).")
     operations = configured_operations(doc)
     if doc.provider == "azampay":
         if doc.enabled or doc.receive_notifications:
