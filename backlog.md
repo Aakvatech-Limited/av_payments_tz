@@ -498,3 +498,5 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 - [ ] **TANQR-UAT-04:** Obtain Finance and provider sign-off and explicit production enablement approval.
 
 **Exit criteria:** A single tested shared engine is reusable by TCB, NMB and future providers without duplicated TLV/CRC/rendering code. Provider-specific live behavior remains gated until verified. Existing payment and statement processing remains backward compatible.
+
+**Engineering PR progress (2026-12-11):** Shared strict ASCII TIPS codec, CRC, typed merchant model, opt-in adapter contract and initial unit fixtures committed on the feature branch. TANQR-01/02/08 partially implemented; TANQR-03–07 and full standard coverage remain open. No live capabilities enabled. CI, authoritative full QR vectors, installed tests and bank UAT remain pending. See `docs/tanqr.md`.
