@@ -333,7 +333,7 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 
 ## 19. NMB-01 — NMB MT940 Statement Import and ERPNext Reconciliation
 
-**Status:** v16 engineering delivered for review. Bank access, representative NMB files, deployment-version confirmation, Finance UAT and production rollout are pending. See the [NMB setup and operations runbook](docs/nmb-statements.md). This batch covers the statement-retrieval portion of `BANK-001`.
+**Status:** v16 engineering delivered for review. Bank access, representative NMB files, deployment-version confirmation, Finance UAT and production rollout are pending. See [implementation PR #13](https://github.com/Aakvatech-Limited/av_payments_tz/pull/13) and the [NMB setup and operations runbook](docs/nmb-statements.md). This batch covers the statement-retrieval portion of `BANK-001`.
 
 **Scope:** Retrieve NMB statements over SFTP and import Bank Transactions for two configured accounts, one TZS and one USD. Finance reconciles them using Banking on ERPNext v16 with existing approval controls. A target on v15 requires compatible delivery and Mint verification before activation. Payment initiation, fund transfers, additional accounts and other bank integrations are outside this batch.
 

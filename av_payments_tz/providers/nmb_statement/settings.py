@@ -14,7 +14,10 @@ RECEIPT = "AV NMB Statement Receipt"
 
 def validate_mapping(feed):
     account = frappe.db.get_value(
-        "Bank Account", feed.bank_account, ["company", "account", "is_company_account"], as_dict=True
+        "Bank Account",
+        feed.bank_account,
+        ["company", "account", "is_company_account", "disabled"],
+        as_dict=True,
     )
     if (
         not account

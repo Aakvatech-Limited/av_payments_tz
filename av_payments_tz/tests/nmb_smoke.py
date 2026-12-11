@@ -110,8 +110,9 @@ def assert_same_file_serializes(feed, data):
 
 def verify_statement_flow():
     assert frappe.conf.allow_tests, "Run only on a disposable site with allow_tests"
-    tzs = make_feed(make_configuration(), "TZS", False)
-    usd = make_feed(make_configuration(), "USD", True)
+    with patch.dict(frappe.conf, {"tcb_cms_sandbox_hosts": ["tcb.example"]}):
+        tzs = make_feed(make_configuration(), "TZS", False)
+        usd = make_feed(make_configuration(), "USD", True)
     today = getdate()
     code = today.strftime("%y%m%d")
     sync_time = now_datetime().replace(hour=12, minute=0, second=0)

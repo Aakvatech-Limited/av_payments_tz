@@ -62,18 +62,19 @@ def queue(feed, scheduled):
 
 @frappe.whitelist(methods=["POST"])
 def request_import(feed):
-    doc = frappe.get_doc(CONFIG, feed)
-    authorize_operator(doc)
+    doc = authorize_operator(feed)
     if not doc.enabled:
         frappe.throw("Enable the NMB Statement Feed before requesting an import.")
     queue(doc.name, scheduled=False)
 
 
-def authorize_operator(feed):
+def authorize_operator(feed_name):
     require_role(ADMIN, OPERATOR)
+    feed = frappe.get_doc(CONFIG, feed_name)
     require_company(feed.company)
     feed.check_permission("read")
     frappe.get_doc("Bank Account", feed.bank_account).check_permission("read")
+    return feed
 
 
 def credentials(feed):
@@ -100,7 +101,7 @@ def run(feed_name, scheduled):
         if not feed.enabled or (scheduled and not due(feed, now)):
             return
         if not scheduled:
-            authorize_operator(feed)
+            authorize_operator(feed.name)
         perform_run(feed, now, scheduled)
     finally:
         lock.release()
