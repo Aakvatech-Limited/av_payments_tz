@@ -232,8 +232,7 @@ def request(cfg, identity, payment_option="Partial"):
     )
 
 
-def verify_receipt(cfg, collection):
-    posting_date = getdate()
+def ensure_fiscal_year(posting_date):
     if not frappe.db.exists(
         "Fiscal Year",
         {
@@ -248,6 +247,11 @@ def verify_receipt(cfg, collection):
             year_start_date=date(posting_date.year, 1, 1),
             year_end_date=date(posting_date.year, 12, 31),
         )
+
+
+def verify_receipt(cfg, collection):
+    posting_date = getdate()
+    ensure_fiscal_year(posting_date)
     if not frappe.db.exists("Party Type", "Customer"):
         api.new_document("Party Type", party_type="Customer", account_type="Receivable")
     party = api.new_document("Customer", customer_name=f"AV Payer {cfg.name}", customer_type="Individual")

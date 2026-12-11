@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import frappe
-from frappe.utils import get_time, getdate
+from frappe.utils import get_time, getdate, now_datetime
 
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR, require_role
 from av_payments_tz.providers.tcb_songoro.jobs import current_slot
@@ -96,7 +96,7 @@ def runs_by_status():
         RUN,
         fields=["status", {"COUNT": "*", "as": "total"}],
         filters={
-            "creation": [">=", local_now().date() - timedelta(days=29)],
+            "creation": [">=", now_datetime().date() - timedelta(days=29)],
             "source": ["!=", "Connection Check"],
         },
         group_by="status",

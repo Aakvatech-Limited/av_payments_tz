@@ -55,6 +55,8 @@ def allocations(doctype, voucher, ledger, exclude=None):
 
 def guard_native_allocation(doc, method=None):
     """Serialize native allocation against Songoro on bank ledgers using automatic matching."""
+    if not doc.payment_entries:
+        return
     ledger = frappe.db.get_value("Bank Account", doc.bank_account, "account")
     if not ledger:
         return
@@ -91,18 +93,13 @@ def guard_native_allocation(doc, method=None):
 
 
 def result(line, status, voucher=None, value=None):
-    frappe.db.set_value(
-        SOURCE,
-        line.name,
-        {
-            "reconciliation_result": status,
-            "reconciliation_checked_at": now_datetime(),
-            "voucher_type": voucher[0] if voucher else None,
-            "voucher": voucher[1] if voucher else None,
-            "matched_amount": value,
-            "matching_rule": RULE if voucher else None,
-        },
-    )
+    details = {
+        "reconciliation_result": status,
+        "reconciliation_checked_at": now_datetime(),
+    }
+    if voucher:
+        details.update(voucher_type=voucher[0], voucher=voucher[1], matched_amount=value, matching_rule=RULE)
+    frappe.db.set_value(SOURCE, line.name, details)
 
 
 def reconcile_line(feed, line):
@@ -114,13 +111,11 @@ def reconcile_line(feed, line):
     if txn.currency != feed.currency or txn.reference_number != line.reference:
         return result(line, "Bank Transaction changed")
     if not amount(txn.unallocated_amount):
-        if line.reconciliation_result != "Matched":
-            return result(line, "Already reconciled")
-        return
+        return result(line, "Matched" if line.voucher else "Already reconciled")
     signed = amount(txn.deposit) - amount(txn.withdrawal)
     if not signed or txn.payment_entries or amount(txn.unallocated_amount) != abs(signed):
         return result(line, "Partial allocation")
-    if line.reconciliation_result == "Matched":
+    if line.voucher:
         return result(line, "Previously matched; manual review")
 
     repeated = frappe.db.get_values(
@@ -195,20 +190,19 @@ def reconcile_open(feed_name):
     if not (feed.enabled and feed.statement_contract_confirmed and feed.automatic_matching):
         return False
     since = local_now().date() - timedelta(days=feed.match_lookback_days - 1)
-    records = frappe.db.get_values(
-        SOURCE,
-        {
-            "feed": feed.name,
-            "booking_date": [">=", since],
-            "reconciliation_result": [
-                "not in",
-                ["Historical link", "Already reconciled", "Previously matched; manual review"],
-            ],
-        },
-        ["name"],
-        as_dict=True,
-        order_by="reconciliation_checked_at asc, booking_date asc, name asc",
-        limit=200,
+    line = frappe.qb.DocType(SOURCE)
+    transaction = frappe.qb.DocType(BANK_TRANSACTION)
+    records = (
+        frappe.qb.from_(line)
+        .left_join(transaction)
+        .on(transaction.name == line.bank_transaction)
+        .select(line.name)
+        .where((line.feed == feed.name) & (line.booking_date >= since))
+        .where(line.reconciliation_result.notin(["Historical link", "Previously matched; manual review"]))
+        .where((transaction.unallocated_amount > 0) | line.reconciliation_checked_at.isnull())
+        .orderby(line.reconciliation_checked_at, line.booking_date, line.name)
+        .limit(200)
+        .run(as_dict=True)
     )
     frappe.db.commit()
     failures = False

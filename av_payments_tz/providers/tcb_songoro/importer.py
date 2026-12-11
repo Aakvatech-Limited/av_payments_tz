@@ -222,7 +222,13 @@ def reconcile_identity(run, row, *, lock):
     )
     if previous:
         txn = transaction_for(previous.bank_transaction, lock=lock)
-        if not txn or previous.fingerprint != row.row_fingerprint or not matching_transaction(txn, run, row):
+        if (
+            not txn
+            or previous.fingerprint != row.row_fingerprint
+            or not matching_transaction(
+                txn, run, row, exact_reference=(txn.transaction_id or "").startswith("SONGORO-")
+            )
+        ):
             return "Conflict", None, "changed_or_missing_prior_import"
         return "Duplicate", txn.name, None
 
