@@ -1,6 +1,6 @@
 """Provider capability boundary: never infer TANQR entitlement from CMS or statements."""
 
-from av_payments_tz.core.contracts import ProviderError
+from av_payments_tz.core.contracts import ProviderError, money
 from av_payments_tz.core.tanqr.codec import decode, encode
 
 
@@ -20,11 +20,12 @@ def issue(adapter, transaction):
     merchant, reference, provider_payload = adapter.tanqr_instructions(transaction)
     if not reference:
         raise ProviderError("tanqr_reference_unavailable")
-    payload = provider_payload or encode(merchant, transaction.amount, dynamic=True, reference=reference)
     try:
+        expected_amount = money(transaction.amount)
+        payload = provider_payload or encode(merchant, expected_amount, dynamic=True, reference=reference)
         actual_merchant, amount, dynamic, actual_reference = decode(payload)
         if (actual_merchant, amount, dynamic, actual_reference) != (
-            merchant, transaction.amount, True, reference
+            merchant, expected_amount, True, reference
         ):
             raise ValueError("payload_mismatch")
     except ValueError:
