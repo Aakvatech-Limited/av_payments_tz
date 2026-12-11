@@ -33,12 +33,13 @@ def validate_mapping(feed, *, lock=False):
     bank = frappe.db.get_value(
         "Bank Account",
         feed.bank_account,
-        ["company", "bank_account_no", "is_company_account", "account"],
+        ["company", "bank_account_no", "is_company_account", "account", "disabled"],
         as_dict=True,
         for_update=lock,
     )
     if (
         not bank
+        or bank.disabled
         or not bank.is_company_account
         or bank.company != feed.company
         or not bank.account
@@ -48,12 +49,13 @@ def validate_mapping(feed, *, lock=False):
     ledger = frappe.db.get_value(
         "Account",
         bank.account,
-        ["company", "account_currency", "account_type", "is_group"],
+        ["company", "account_currency", "account_type", "is_group", "disabled"],
         as_dict=True,
         for_update=lock,
     )
     if (
         not ledger
+        or ledger.disabled
         or ledger.company != feed.company
         or ledger.account_type != "Bank"
         or ledger.is_group
@@ -67,8 +69,8 @@ def origin_for(feed):
     return approved_origin(feed.environment, frappe.conf.get("songoro_production_origin"))
 
 
-def configuration_fingerprint(feed):
-    return digest(*(feed.get(field) for field in IDENTITY_FIELDS), origin_for(feed), feed.client_id)
+def configuration_fingerprint(feed, ledger):
+    return digest(*(feed.get(field) for field in IDENTITY_FIELDS), ledger, origin_for(feed), feed.client_id)
 
 
 def client_for(feed):

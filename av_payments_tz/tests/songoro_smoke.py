@@ -12,6 +12,7 @@ from av_payments_tz.av_payments.report.av_songoro_morning_summary.av_songoro_mor
 from av_payments_tz.core import api
 from av_payments_tz.core import jobs as payment_jobs
 from av_payments_tz.core.access import AUDITOR, OPERATOR
+from av_payments_tz.core.contracts import ProviderError
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 from av_payments_tz.providers.tcb_songoro import analytics, importer, jobs, reconciliation
 from av_payments_tz.providers.tcb_songoro.adapter import normalize
@@ -110,6 +111,7 @@ def verify_statement_flow():
     ]
     first_run, second_run = preview(feed, first, yesterday), preview(feed, first, yesterday)
     assert first_run.status == second_run.status == "Validated"
+    verify_changed_bank_ledger(feed, first_run)
     approve_concurrently(feed, first_run, second_run)
     assert bank_count(feed) == 1
     assert frappe.db.get_value(FEED, feed.name, "covered_through") == yesterday
@@ -157,6 +159,28 @@ def verify_statement_flow():
         assert frappe.db.exists(doctype, name), f"Missing {doctype}: {name}"
     dashboard = frappe.get_doc("Dashboard", "AV Payment Operations")
     assert "AV Songoro Runs by Status" in {row.chart for row in dashboard.charts}
+
+
+def verify_changed_bank_ledger(feed, run):
+    ledger = frappe.db.get_value("Bank Account", feed.bank_account, "account")
+    parent = frappe.db.get_value("Account", ledger, "parent_account")
+    new = api.new_document(
+        "Account",
+        company=feed.company,
+        account_name="Songoro Changed Ledger",
+        parent_account=parent,
+        account_type="Bank",
+        account_currency=feed.currency,
+        is_group=0,
+    )
+    frappe.db.set_value("Bank Account", feed.bank_account, "account", new.name)
+    try:
+        with TestCase().assertRaisesRegex(ProviderError, "statement_preview_changed_or_unavailable"):
+            importer.import_run(feed, run.name, "Administrator")
+        assert bank_count(feed) == 0
+    finally:
+        frappe.db.set_value("Bank Account", feed.bank_account, "account", ledger)
+        frappe.db.commit()
 
 
 def verify_scheduling(feed, other, yesterday):

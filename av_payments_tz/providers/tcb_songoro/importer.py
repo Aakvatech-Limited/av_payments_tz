@@ -94,7 +94,6 @@ def fetch_preview(feed, start, end, source, requested_by):
         first, last = date_range(start, end, feed.max_window_days)
     else:
         first, last = validate_window(feed, start, end)
-    validate_mapping(feed)
     run = frappe.get_doc(
         {
             "doctype": RUN,
@@ -103,7 +102,6 @@ def fetch_preview(feed, start, end, source, requested_by):
             "bank_account": feed.bank_account,
             "currency": feed.currency,
             "environment": feed.environment,
-            "configuration_fingerprint": configuration_fingerprint(feed),
             "source": source,
             "requested_by": requested_by,
             "start_date": first,
@@ -115,6 +113,8 @@ def fetch_preview(feed, start, end, source, requested_by):
     frappe.db.commit()
     client = None
     try:
+        ledger = validate_mapping(feed)
+        run.configuration_fingerprint = configuration_fingerprint(feed, ledger)
         client = client_for(feed)
         statement = client.get_statement(first, last, run.request_ref)
         run.response_ref = statement.response_ref
@@ -284,16 +284,16 @@ def inspect_preview(run, feed, *, lock=False):
 def verify_unchanged(feed, run):
     if not feed.enabled or not feed.statement_contract_confirmed:
         raise ProviderError("confirm_statement_contract_before_import")
+    ledger = validate_mapping(feed, lock=True)
     if (
         run.status not in {"Validated", "Review"}
         or run.feed != feed.name
-        or run.configuration_fingerprint != configuration_fingerprint(feed)
+        or run.configuration_fingerprint != configuration_fingerprint(feed, ledger)
         or run.preview_fingerprint != preview_fingerprint(run)
         or any(row.row_fingerprint != row_fingerprint(row) for row in run.lines)
     ):
         raise ProviderError("statement_preview_changed_or_unavailable")
     validate_window(feed, run.start_date, run.end_date)
-    validate_mapping(feed, lock=True)
 
 
 def contiguous_coverage(feed, *, lock=False):
