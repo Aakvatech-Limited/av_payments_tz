@@ -38,7 +38,9 @@
     "merchant_id",
     "selcom_api_host",
     "selcom_api_key",
-    "selcom_api_secret"
+    "selcom_api_secret",
+    "tanqr_section",
+    "tanqr_enabled"
   ],
   "fields": [
     {
@@ -255,6 +257,19 @@
       "fieldtype": "Password",
       "label": "Selcom API Secret",
       "depends_on": "eval:doc.provider == 'selcom'"
+    },
+    {
+      "fieldname": "tanqr_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "tanqr_enabled",
+      "fieldtype": "Check",
+      "label": "Enable TANQR",
+      "default": "0",
+      "description": "Requires an explicitly supported acquiring adapter."
     }
   ],
   "permissions": [
