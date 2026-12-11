@@ -31,7 +31,7 @@ from av_payments_tz.providers.selcom.adapter import Selcom, encode
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
 
 
-def verify_install(expected_selcom_enabled=False):
+def verify_install(*, upgraded=False):
     records = {
         "AV Payment Provider": ["tcb_cms", "selcom", "azampay"],
         "Role": [ADMIN, OPERATOR, AUDITOR],
@@ -86,14 +86,15 @@ def verify_install(expected_selcom_enabled=False):
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
     assert not frappe.get_single(SETTINGS).enable_native_payment_requests
     assert not frappe.get_single(SETTINGS).enable_hosted_checkout
-    assert bool(frappe.db.get_value("AV Payment Provider", "selcom", "enabled")) == expected_selcom_enabled
+    selcom_enabled = frappe.db.get_value("AV Payment Provider", "selcom", "enabled")
+    assert bool(selcom_enabled) == upgraded, "Upgrades preserve the Selcom setting from the legacy fixture"
     assert not frappe.db.get_value("AV Payment Provider", "azampay", "enabled")
     assert frappe.get_meta(TRANSACTION).get_field("payment_request").options == "Payment Request"
 
 
 def verify_upgrade():
-    # The base workflow enables Selcom to exercise checkout. Migration must preserve that setting.
-    verify_install(expected_selcom_enabled=True)
+    assert frappe.conf.allow_tests, "Run this test on a disposable site with allow_tests"
+    verify_install(upgraded=True)
     verify_legacy_evidence()
 
 
@@ -662,6 +663,23 @@ def verify_supplier_staging(cfg, operator, service, price_list):
     doc = frappe.get_doc(disbursement.DISBURSEMENT, name)
     assert doc.amount == 100 and doc.prepared_by == operator and doc.approved_by == "Administrator"
     assert doc.instruction_digest and doc.bank_account == bank.name
+    invoice.reload()
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "available after AV payout reservations"):
+        disbursement.check_unreserved_balance(invoice, disbursement.money("0.01"))
+    assert disbursement.approve(name) == "Approved"
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "release reason"):
+        disbursement.release(name, "")
+    assert disbursement.release(name, "Supplier payment instruction withdrawn") == "Released"
+    assert disbursement.release(name, "Repeated release request") == "Released"
+    doc.reload()
+    assert doc.released_by == "Administrator" and doc.released_at
+    assert doc.release_reason == "Supplier payment instruction withdrawn"
+    assert doc.approved_by == "Administrator"
+    disbursement.check_unreserved_balance(invoice, disbursement.money("100"))
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "released instruction cannot be approved"):
+        disbursement.approve(name)
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "instruction was released"):
+        disbursement.prepare(request.name, bank.name)
 
 
 def verify_flow():
