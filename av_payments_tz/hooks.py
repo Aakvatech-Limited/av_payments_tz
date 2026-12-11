@@ -63,4 +63,10 @@ doc_events = {
     "Payment Entry": {"on_cancel": "av_payments_tz.core.reconciliation.payment_entry_cancelled"},
     "Payment Request": {"before_cancel": "av_payments_tz.core.payment_request.guard_cancel"},
 }
-doctype_js = {"Payment Request": "public/js/payment_request.js"}
+doctype_js = {
+    "Payment Request": ["public/js/payment_request.js", "public/js/tanqr.js"],
+    "Sales Invoice": "public/js/tanqr.js",
+    "AV Payment Transaction": "public/js/tanqr.js",
+}
+jinja = {"methods": ["av_payments_tz.core.tanqr.desk.print_image"]}
+
