@@ -4,9 +4,9 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from av_payments_tz.core.contracts import Adapter, ProviderError, TANQR
+from av_payments_tz.core.tanqr.codec import Merchant, crc, decode, encode, parse
 from av_payments_tz.core.tanqr.renderer import png_data_uri
 from av_payments_tz.core.tanqr.service import issue
-from av_payments_tz.core.tanqr.codec import Merchant, crc, decode, encode, parse
 
 
 class TestTANQR(unittest.TestCase):
