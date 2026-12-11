@@ -207,6 +207,17 @@ def import_rows(feed, receipt, entries):
 
 
 def process_file(snapshot, data, remote_key, retry_rejected=False):
+    # The worker commits between files. A locking read on MariaDB may need a
+    # fresh transaction when a concurrent worker commits the receipt first.
+    for _ in range(3):
+        try:
+            return import_file(snapshot, data, remote_key, retry_rejected)
+        except frappe.QueryDeadlockError:
+            frappe.db.rollback()
+    raise FeedError("concurrent_import_retry_exhausted", retryable=True)
+
+
+def import_file(snapshot, data, remote_key, retry_rejected):
     # Lock through each file transaction. A failed file never leaves partial bank transactions.
     feed = frappe.get_doc(CONFIG, snapshot.name, for_update=True)
     if not feed.enabled or get_datetime(feed.modified) != get_datetime(snapshot.modified):
