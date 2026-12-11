@@ -1,6 +1,11 @@
+import base64
 import unittest
 from decimal import Decimal
+from types import SimpleNamespace
 
+from av_payments_tz.core.contracts import Adapter, ProviderError, TANQR
+from av_payments_tz.core.tanqr.renderer import png_data_uri
+from av_payments_tz.core.tanqr.service import issue
 from av_payments_tz.core.tanqr.codec import Merchant, crc, decode, encode, parse
 
 
@@ -34,6 +39,30 @@ class TestTANQR(unittest.TestCase):
         for value in ("0", "-1", "1.001", "1e2", "NaN", "10000000000000"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 encode(self.merchant, value)
+
+    def test_renderer(self):
+        data = png_data_uri(encode(self.merchant, "100"))
+        self.assertTrue(base64.b64decode(data.split(",", 1)[1]).startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+
+    def test_adapter_boundary(self):
+        tx = SimpleNamespace(direction="Inbound", status="Pending", currency="TZS",
+                             settled_amount=0, operation="Create Reference",
+                             payment_option="Exact", amount=100.0)
+        with self.assertRaises(ProviderError):
+            issue(Adapter(), tx)
+        merchant = self.merchant
+
+        class Fixture(Adapter):
+            capabilities = frozenset({TANQR})
+
+            def tanqr_instructions(self, transaction):
+                return merchant, "000123", None
+
+        payload = issue(Fixture(), tx)
+        self.assertEqual(decode(payload), (merchant, Decimal("100"), True, "000123"))
+        tx.status = "Cancelled"
+        with self.assertRaises(ProviderError):
+            issue(Fixture(), tx)
 
     def test_no_dynamic_reference(self):
         with self.assertRaises(ValueError):
