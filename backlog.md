@@ -464,3 +464,37 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 - [TCB Songoro Gateway API, revision 1.1, pages 3–6](https://drive.google.com/file/d/1t1WhkC-I1_6M-WMPlcbfQsqs16Ri970V/view)
 - [AV Payments TZ provider contracts](https://github.com/Aakvatech-Limited/av_payments_tz/blob/version-16-hotfix/av_payments_tz/core/contracts.py)
 - [ERPNext Bank Transaction](https://docs.frappe.io/erpnext/bank-transaction) and [Bank Reconciliation](https://docs.frappe.io/erpnext/bank-reconciliation)
+
+
+## 21. TANQR shared engine — TANQR-CORE-01 (2026-12-11)
+
+**Priority:** P0  
+**Status:** Open; approved for scheduled engineering processing.  
+**Execution:** One coordinated engineering PR against `version-16-hotfix`; include TANQR-01–08. Do not wait for live bank access to implement and test the common engine or open the PR. Record bank-dependent checks separately and keep unverified live capabilities disabled.
+
+### Architecture and scope
+
+- Implement one provider-neutral package under `av_payments_tz/core/tanqr/` for typed models, constants, TLV encoding/decoding, CRC, validation, rendering and integration service. No bank-specific identifiers or transport logic in this package.
+- Reuse the existing provider registry, capability contract, company-scoped provider configuration, routing, AV Payment Transaction, AV Payment Attempt, audit, reconciliation and ERPNext posting controls.
+- Providers supply approved merchant/acquirer identifiers, reference mappings, expiry and supported modes via adapters. Support locally generated and provider-issued payloads; never assume that a statement-only adapter supports payment collection.
+- Reference: [Bank of Tanzania TANQR Code Standard](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2022081908570183.pdf). Verify the applicable version, normative encoding and field semantics before treating any sample as valid. A supplied IIA Tanzania sample (TZS 1,100,000; stated CRC C2AE) is candidate test evidence only; independently validate declared TLV lengths and checksum, and obtain authoritative positive test vectors.
+
+### Engineering tasks
+
+- [ ] **TANQR-01 — Common engine:** Implement deterministic TLV encoder, strict decoder, nested templates, schema validation and CRC-16/CCITT-FALSE as specified. Validate lengths, character encoding, mandatory/conditional tags, duplicates, amount/currency precision and malformed inputs; preserve leading zeros and handle supported extension tags. Distinguish static/dynamic initiation from provider-enforced single use.
+- [ ] **TANQR-02 — Configuration and adapter contract:** Add company/provider/environment-scoped TANQR settings, disabled by default: enablement, acquirer/merchant identifiers, merchant name/city/MCC/postal code, supported QR modes, generation mode, reference mapping and expiry policy. Validate field rules against the standard and approved provider contracts. Reuse permissions and secure storage; do not hardcode identifiers. Follow DocType design and migration governance.
+- [ ] **TANQR-03 — ERPNext and rendering:** Provide a shared QR rendering service and authorized generation from Sales Invoice, Payment Request and POS Invoice where supported. Derive amount and currency server-side, validate outstanding/requested amounts, expose QR to print formats and authorized customer views, and persist immutable payload/reference snapshots against existing payment records. Keep static merchant QR separate from transaction-bound dynamic QR. Avoid exposing secrets or unrelated customer information.
+- [ ] **TANQR-04 — TCB:** Integrate with the existing TCB CMS collection reference flow through the adapter capability contract. Use only verified merchant/acquirer/reference mappings; do not conflate Songoro statement retrieval with collection registration. Implement mocked contracts and explicit unsupported/disabled responses while bank confirmation remains pending.
+- [ ] **TANQR-05 — NMB:** Reuse the identical engine and adapter interface. Confirm whether NMB exposes TANQR acquiring/collection capabilities beyond statement feeds. Implement capability gating and contract fixtures; do not invent APIs, merchant identifiers or reference mapping. Keep production disabled until confirmed.
+- [ ] **TANQR-06 — Verification and accounting:** Bind dynamic payloads to authorized payment transactions and provider references; enforce idempotency, expiry/cancellation and safe regeneration according to provider capabilities. Use verified callbacks/polling/reconciliation for settlement; never mark paid from QR generation, scan or CRC. Reuse existing Payment Entry posting and allocation controls, duplicate prevention, amount/currency/account checks and exception review.
+- [ ] **TANQR-07 — Navigation, analytics and onboarding:** Reuse and verify existing Dock, Sidebar, Workspace, Number Cards, Dashboard Charts and Dashboard; add permission-safe QR operational metrics and drilldowns where warranted (generation failures, pending confirmations, expired requests). Document setup, first generation, verification, disablement and recovery for administrators/operators/auditors. Test company isolation and first-use workflow.
+- [ ] **TANQR-08 — Engineering verification:** Add authoritative golden vectors, encode/decode round trips, malformed length/checksum and nested-tag rejection, static/dynamic cases, amount precision, provider-issued payload validation, unsupported capability, retry/concurrency and duplicate settlement tests. Run TCB/NMB regressions, Python 3.14 checks, packaging/dependency gates, fresh install and upgrade migration where available. Open engineering PR with exact evidence and missing gates; keep draft where governance requires. No production activation based on simulated results.
+
+### Separate bank-dependent acceptance gates (not a blocker to starting engineering or opening the PR)
+
+- [ ] **TANQR-UAT-01:** Confirm current TANQR rules and bank-issued merchant/acquirer identifiers, tag mappings, supported static/dynamic modes, reference registration, expiry and single-use semantics with TCB.
+- [ ] **TANQR-UAT-02:** Obtain NMB acquiring/collection specification and authorization; confirm capabilities and mappings before enabling its adapter.
+- [ ] **TANQR-UAT-03:** Scan approved test QR codes using compatible bank/mobile payment apps, verify displayed merchant and amount, complete sandbox settlement and reconcile to exactly one authorized ERPNext receipt. Test duplicate scans, cancellation, expiry, partial/overpayment and reversals where supported.
+- [ ] **TANQR-UAT-04:** Obtain Finance and provider sign-off and explicit production enablement approval.
+
+**Exit criteria:** A single tested shared engine is reusable by TCB, NMB and future providers without duplicated TLV/CRC/rendering code. Provider-specific live behavior remains gated until verified. Existing payment and statement processing remains backward compatible.
