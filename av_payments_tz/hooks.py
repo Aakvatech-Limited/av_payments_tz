@@ -68,5 +68,5 @@ doctype_js = {
     "Sales Invoice": "public/js/tanqr.js",
     "AV Payment Transaction": "public/js/tanqr.js",
 }
-jinja = {"methods": ["av_payments_tz.core.tanqr.desk.print_image"]}
+jinja = {"methods": ["av_payments_tz.core.tanqr.desk.tanqr_print_image"]}
 
