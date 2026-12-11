@@ -40,7 +40,15 @@
     "selcom_api_key",
     "selcom_api_secret",
     "tanqr_section",
-    "tanqr_enabled"
+    "tanqr_enabled",
+    "tanqr_merchant_section",
+    "tanqr_acquirer_id",
+    "tanqr_merchant_id",
+    "tanqr_mcc",
+    "tanqr_merchant_column",
+    "tanqr_merchant_name",
+    "tanqr_city",
+    "tanqr_postal_code"
   ],
   "fields": [
     {
@@ -270,6 +278,53 @@
       "label": "Enable TANQR",
       "default": "0",
       "description": "Requires an explicitly supported acquiring adapter."
+    },
+    {
+      "fieldname": "tanqr_merchant_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR Merchant Identity",
+      "collapsible": 0,
+      "depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_acquirer_id",
+      "fieldtype": "Data",
+      "label": "TIPS Acquirer ID",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_merchant_id",
+      "fieldtype": "Data",
+      "label": "TIPS Merchant ID",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_mcc",
+      "fieldtype": "Data",
+      "label": "Merchant Category Code",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_merchant_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "tanqr_merchant_name",
+      "fieldtype": "Data",
+      "label": "Registered Merchant Name",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_city",
+      "fieldtype": "Data",
+      "label": "Merchant City",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_postal_code",
+      "fieldtype": "Data",
+      "label": "Postal Code",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
     }
   ],
   "permissions": [
