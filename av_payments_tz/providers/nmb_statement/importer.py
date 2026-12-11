@@ -5,7 +5,7 @@ from decimal import Decimal
 from hashlib import sha256
 
 import frappe
-from frappe.utils import getdate
+from frappe.utils import get_datetime, getdate
 
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.providers.nmb_statement import mt940
@@ -68,14 +68,14 @@ def receipt_for(feed, file_doc, statement, entries):
         f"{statement.closing.amount:.2f}",
         [signed_identity(entry) for entry in statement.entries],
     )
-    if previous := frappe.db.get_value(RECEIPT, receipt_name, "content_fingerprint"):
+    if previous := frappe.db.get_value(RECEIPT, receipt_name, "content_fingerprint", for_update=True):
         if previous != content_key:
             raise mt940.StatementError("statement_correction_requires_review")
         return None
     if (
         entries
         and not feed.use_stable_bank_reference
-        and frappe.db.exists(
+        and frappe.db.get_value(
             RECEIPT,
             {
                 "feed": feed.name,
@@ -83,6 +83,7 @@ def receipt_for(feed, file_doc, statement, entries):
                 "last_entry_date": [">=", first_day],
                 "entry_count": [">", 0],
             },
+            for_update=True,
         )
     ):
         raise mt940.StatementError("overlap_without_confirmed_unique_bank_references")
@@ -113,14 +114,16 @@ def validate_overlapping_rows(feed, entries):
         return
     dates = [entry.date for _, entry in entries]
     expected = {f"NMB-{key('nmb-bank-reference', feed.name, entry.bank_reference)}" for _, entry in entries}
-    existing = frappe.get_all(
+    existing = frappe.db.get_values(
         "Bank Transaction",
         filters={
             "bank_account": feed.bank_account,
             "date": ["between", [min(dates), max(dates)]],
             "transaction_id": ["like", "NMB-%"],
         },
-        pluck="transaction_id",
+        fieldname="transaction_id",
+        pluck=True,
+        for_update=True,
     )
     if not set(existing) <= expected:
         raise mt940.StatementError("overlap_omits_previous_bank_transaction")
@@ -146,9 +149,12 @@ def import_rows(feed, receipt, entries):
             {"bank_account": feed.bank_account, "transaction_id": transaction_id},
             ["name", "docstatus", "date", "currency", "deposit", "withdrawal"],
             as_dict=True,
+            for_update=True,
         )
         if previous:
-            original = frappe.db.get_value("AV NMB Statement Line", row_key, "content_fingerprint")
+            original = frappe.db.get_value(
+                "AV NMB Statement Line", row_key, "content_fingerprint", for_update=True
+            )
             if (
                 not original
                 or original != signature
@@ -160,7 +166,7 @@ def import_rows(feed, receipt, entries):
             ):
                 raise mt940.StatementError("bank_reference_conflict_requires_review")
             continue
-        if frappe.db.exists("AV NMB Statement Line", row_key):
+        if frappe.db.get_value("AV NMB Statement Line", row_key, for_update=True):
             raise mt940.StatementError("previous_bank_transaction_missing")
         transaction = frappe.get_doc(
             dict(
@@ -203,12 +209,12 @@ def import_rows(feed, receipt, entries):
 def process_file(snapshot, data, remote_key, retry_rejected=False):
     # Lock through each file transaction. A failed file never leaves partial bank transactions.
     feed = frappe.get_doc(CONFIG, snapshot.name, for_update=True)
-    if not feed.enabled or feed.modified != snapshot.modified:
+    if not feed.enabled or get_datetime(feed.modified) != get_datetime(snapshot.modified):
         raise FeedError("feed_settings_changed")
     validate_mapping(feed)
     file_key = key(feed.name, sha256(data).hexdigest())
-    if frappe.db.exists(FILE, file_key):
-        file_doc = frappe.get_doc(FILE, file_key)
+    if frappe.db.get_value(FILE, file_key, for_update=True):
+        file_doc = frappe.get_doc(FILE, file_key, for_update=True)
         if file_doc.status != "Rejected" or not retry_rejected:
             return file_doc.status
     else:
