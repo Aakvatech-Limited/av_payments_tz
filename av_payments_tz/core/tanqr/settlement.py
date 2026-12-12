@@ -17,7 +17,7 @@ def validate_mapping(mode, collection, destination, company, currency):
         raise ProviderError("tanqr_sweep_scope_mismatch")
 
 
-def match_sweep(debit, credit):
+def match_sweep(debit, credit, *, merchant_account, settlement_account):
     """Only match two explicit bank-confirmed sweep legs; never infer from amount alone.
 
     Inputs are normalized evidence dictionaries, not arbitrary bank narrations.
@@ -29,6 +29,8 @@ def match_sweep(debit, credit):
         return False
     if debit["company"] != credit["company"] or debit["currency"] != credit["currency"]:
         return False
-    if debit["account"] == credit["account"]:
+    if merchant_account == settlement_account or (
+        debit["account"], credit["account"]
+    ) != (merchant_account, settlement_account):
         return False
     return money(debit["amount"]) == money(credit["amount"])
