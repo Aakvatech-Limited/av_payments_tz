@@ -49,7 +49,11 @@
     "bank_settlement_status",
     "evidence_column",
     "accounting_status",
-    "payment_channel"
+    "payment_channel",
+    "tanqr_section",
+    "tanqr_generated_at",
+    "tanqr_payload_section",
+    "tanqr_payload"
   ],
   "fields": [
     {
@@ -369,6 +373,31 @@
       "label": "Payment Channel",
       "fieldtype": "Data",
       "read_only": 1
+    },
+    {
+      "fieldname": "tanqr_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR Snapshot",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "tanqr_generated_at",
+      "fieldtype": "Datetime",
+      "label": "Generated At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "tanqr_payload_section",
+      "fieldtype": "Section Break",
+      "label": "QR Payload",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "tanqr_payload",
+      "fieldtype": "Small Text",
+      "label": "Original Payload",
+      "read_only": 1,
+      "hidden": 1
     }
   ],
   "permissions": [

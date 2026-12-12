@@ -34,6 +34,7 @@ jobs:
           python -m compileall -q av_payments_tz
           find av_payments_tz -name '*.js' -print0 | xargs -0 -r -n 1 node --check
           python -m unittest discover -s av_payments_tz/tests -p 'test_unit*.py'
+          python -m unittest av_payments_tz.tests.test_tanqr
           if rg -n 'frappe\.db\.sql\s*\(' av_payments_tz --type py; then exit 1; fi
       - name: Audit application dependencies
         run: pip-audit .

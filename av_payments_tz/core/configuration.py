@@ -64,6 +64,29 @@ def validate_configuration(doc):
     account = frappe.get_doc("Account", bank.account)
     if account.company != doc.company or account.account_currency != doc.currency or account.is_group:
         frappe.throw("The bank ledger account must match the company and currency.")
+    from av_payments_tz.core.tanqr.settlement import validate_mapping
+
+    destination = None
+    if doc.get("tanqr_sweep_bank_account"):
+        target = frappe.get_doc("Bank Account", doc.tanqr_sweep_bank_account)
+        target.check_permission("read")
+        if not target.is_company_account or target.disabled or not target.account:
+            frappe.throw("Select an active company-owned settlement Bank Account.")
+        ledger = frappe.get_doc("Account", target.account)
+        if ledger.company != target.company or ledger.is_group:
+            frappe.throw("Invalid settlement ledger account.")
+        destination = (target.name, ledger.name, target.company, ledger.account_currency)
+    try:
+        validate_mapping(
+            doc.get("tanqr_settlement_mode") or "Direct",
+            (bank.name, account.name, doc.company, doc.currency),
+            destination,
+            doc.company,
+            doc.currency,
+        )
+    except ProviderError as error:
+        frappe.throw(f"Invalid TANQR settlement mapping ({error.code}).")
+
     payment_mode = frappe.get_doc("Mode of Payment", doc.mode_of_payment)
     payment_mode.check_permission("read")
     if not payment_mode.enabled or not any(
@@ -78,12 +101,26 @@ def validate_configuration(doc):
         or frappe.db.exists(RUN, {"configuration": doc.name})
     )
     if used:
+        for field in ("tanqr_settlement_mode", "tanqr_sweep_bank_account"):
+            default = "Direct" if field == "tanqr_settlement_mode" else ""
+            if (doc.get(field) or default) != (previous.get(field) or default):
+                frappe.throw("Create a new configuration to change a used settlement mapping.")
         for field in ("company", "provider", "environment", "bank_account", "mode_of_payment", "currency"):
             if doc.get(field) != previous.get(field):
                 frappe.throw(
                     "Create a new configuration to change the identity or ledger mapping of a used route."
                 )
 
+    if doc.get("tanqr_enabled"):
+        candidate = ADAPTERS.get(doc.provider)
+        if not candidate or "Generate TANQR" not in candidate.capabilities:
+            frappe.throw("This provider has no verified TANQR acquiring capability.")
+        from av_payments_tz.core.tanqr.profile import configured_merchant
+
+        try:
+            configured_merchant(doc)
+        except ProviderError as error:
+            frappe.throw(f"Invalid TANQR configuration ({error.code}).")
     operations = configured_operations(doc)
     if doc.provider == "azampay":
         if doc.enabled or doc.receive_notifications:
