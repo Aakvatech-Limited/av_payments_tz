@@ -10,9 +10,17 @@ For a new provider, document the bank contract, operations, environment, callbac
 python -m unittest discover -s av_payments_tz/tests -p 'test_unit*.py'
 ruff check av_payments_tz
 ruff format --check av_payments_tz
+python scripts/check_pilot_dependencies.py . --major 16 --require-patch-sections
+python scripts/check_frappe_package.py .
+python -m pip wheel --no-deps --wheel-dir dist .
+python scripts/check_frappe_package.py . --wheel "$(find dist -maxdepth 1 -name '*.whl' -print -quit)"
 ```
 
 Use an isolated ERPNext v16 site to verify install and migration. Set `allow_tests` only on a disposable site before running `av_payments_tz.tests.smoke.verify_flow`; that check creates companies and test transaction records. Review the Desk app, Dock, Sidebar, Workspace, cards, and Dashboard as a user in each application role. CI runs the installation and API workflow with a simulated bank.
+
+The packaging workflow checks out the exact pull-request head. It rejects invalid Frappe or ERPNext
+dependency declarations, an invalid v16 patch manifest, missing module packages, missing standard
+DocType controllers, malformed JSON exports, and tracked package data omitted from the built wheel.
 
 ## Releases
 
