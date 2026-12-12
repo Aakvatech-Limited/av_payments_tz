@@ -63,9 +63,11 @@ class Merchant:
     postal_code: str
 
     def validate(self):
-        if not numeric(self.acquirer_id, 5) or not re.fullmatch(
-            r"[0-9]{1,15}", self.merchant_id
-        ) or not numeric(self.mcc, 4):
+        if (
+            not numeric(self.acquirer_id, 5)
+            or not re.fullmatch(r"[0-9]{1,15}", self.merchant_id)
+            or not numeric(self.mcc, 4)
+        ):
             raise ValueError("invalid_merchant_identifier")
         for tag, value, limit in (
             ("59", self.name, 25), ("60", self.city, 15), ("61", self.postal_code, 10)
@@ -86,12 +88,22 @@ def encode(merchant, amount=None, *, dynamic=False, reference=None, store_label=
     value = format(amount_value(amount), "f") if amount is not None else None
     account = tlv("00", DOMAIN) + tlv("01", merchant.acquirer_id) + tlv("02", merchant.merchant_id)
     fields = [
-        ("00", "01"), ("01", "12" if dynamic else "11"), ("26", account),
-        ("52", merchant.mcc), ("53", "834"), ("54", value), ("58", "TZ"),
-        ("59", merchant.name), ("60", merchant.city), ("61", merchant.postal_code"),
+        ("00", "01"),
+        ("01", "12" if dynamic else "11"),
+        ("26", account),
+        ("52", merchant.mcc),
+        ("53", "834"),
+        ("54", value),
+        ("58", "TZ"),
+        ("59", merchant.name),
+        ("60", merchant.city),
+        ("61", merchant.postal_code),
     ]
-    additional = [(tag, item) for tag, item in (("01", reference), ("03", store_label), ("07", terminal_label))
-                  if item is not None]
+    additional = [
+        (tag, item)
+        for tag, item in (("01", reference), ("03", store_label), ("07", terminal_label))
+        if item is not None
+    ]
     if any(len(item) > 25 for _, item in additional):
         raise ValueError("additional_data_too_long")
     if additional:
@@ -116,8 +128,7 @@ def decode(payload):
     account = parse(fields["26"])
     if set(account) != {"00", "01", "02"} or account["00"] != DOMAIN:
         raise ValueError("invalid_tips_account")
-    merchant = Merchant(account["01"], account["02"], fields["59"], fields["60"],
-                        fields["52"], fields["61"])
+    merchant = Merchant(account["01"], account["02"], fields["59"], fields["60"], fields["52"], fields["61"])
     merchant.validate()
     additional = parse(fields["62"]) if "62" in fields else {}
     if set(additional) - {"01", "03", "07"} or any(len(item) > 25 for item in additional.values()):
