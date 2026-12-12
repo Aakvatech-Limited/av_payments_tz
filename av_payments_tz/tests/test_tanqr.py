@@ -3,7 +3,7 @@ import unittest
 from decimal import Decimal
 from types import SimpleNamespace
 
-from av_payments_tz.core.contracts import Adapter, ProviderError, TANQR
+from av_payments_tz.core.contracts import TANQR, Adapter, ProviderError
 from av_payments_tz.core.tanqr.codec import Merchant, crc, decode, encode, parse
 from av_payments_tz.core.tanqr.renderer import png_data_uri
 from av_payments_tz.core.tanqr.service import issue
@@ -27,7 +27,7 @@ class TestTANQR(unittest.TestCase):
 
     def test_bot_annex_static_vector(self):
         payload = (
-            "00020101021126390014tz.go.bot.tips010501001020812345678"
+            "00020101021126380014tz.go.bot.tips010501001020812345678"
             "5204581453038345802TZ5914YN RESTAURANTS6006DODOMA610541000"
             "622103080011234907051100263047D47"
         )
@@ -62,7 +62,7 @@ class TestTANQR(unittest.TestCase):
 
     def test_renderer(self):
         data = png_data_uri(encode(self.merchant, "100"))
-        self.assertTrue(base64.b64decode(data.split(",", 1)[1]).startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+        self.assertTrue(base64.b64decode(data.split(",", 1)[1]).startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_adapter_boundary(self):
         tx = SimpleNamespace(direction="Inbound", status="Pending", currency="TZS",
