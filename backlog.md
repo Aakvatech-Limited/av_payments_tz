@@ -502,3 +502,37 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 - [ ] **TANQR-UAT-04:** Obtain Finance and provider sign-off and explicit production enablement approval.
 
 **Exit criteria:** A single tested shared engine is reusable by TCB, NMB and future providers without duplicated TLV/CRC/rendering code. Provider-specific live behavior remains gated until verified. Existing payment and statement processing remains backward compatible.
+
+
+## 22. Merchant customer experience and extended settlement research — TANQR-CX-01 (2026-12-12)
+
+**Priority:** Deferred / unprioritized (not P0).
+**Status:** ON HOLD — research candidate only; explicitly NOT approved for engineering.
+**Automation exclusion:** Do not select this batch or any of TANQR-09–19 in scheduled or unattended backlog processing, irrespective of priority, available capacity, or completion of other batches. Do not implement, create engineering PRs, or incorporate this scope into PR #15 until the owner explicitly authorizes this batch. This hold applies to the new scope below only; it does not suspend previously approved TANQR-CORE-01 (TANQR-01–08), existing merchant settlement engineering, or independently approved bank statement batches.
+
+### Reason for deferral
+
+Early-stage requirement based on the 2023 customer experience guideline. Current applicability, provider implementation and adoption of USSD versus mobile apps must be revalidated; do not assume USSD is universally discontinued or that 2023 requirements have been superseded. Prefer interoperable QR and current provider-supported channels. No new development or research execution is authorized at this stage.
+
+### Candidate requirements (all deferred)
+
+- [ ] **TANQR-09:** Merchant alias / Lipa Namba configuration, distinct from merchant ID.
+- [ ] **TANQR-10:** QR and optional USSD payment instructions on Sales Invoice and Payment Request, only where currently supported.
+- [ ] **TANQR-11:** Common merchant identity lookup capability using documented provider interfaces.
+- [ ] **TANQR-12:** Merchant identity verification and mismatch handling.
+- [ ] **TANQR-13:** Distinguish customer fees from merchant fees and invoice amounts.
+- [ ] **TANQR-14:** Identify and reconcile manual Lipa Namba receipts only when reliable reference evidence exists.
+- [ ] **TANQR-15:** English and Swahili payment instructions.
+- [ ] **TANQR-16:** Extended cross-provider customer-journey interoperability testing.
+- [ ] **TANQR-17:** Extended merchant statement retrieval and scheduling; reuse independently approved statement work, no duplicate implementation.
+- [ ] **TANQR-18:** Extended merchant account sweep and fee reconciliation; reuse existing settlement work and avoid duplicate receipts.
+- [ ] **TANQR-19:** Unidentified merchant receipts and exception management.
+
+### Release from hold (requires explicit owner approval)
+
+Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TIPS API Integration Guide, TIPS Operation Guide and implementation plan. Confirm actual TCB/NMB support, payment channel usage, merchant alias/reference semantics and business demand. Reconcile overlapping requirements against existing batches, remove obsolete or redundant candidates, assign priorities and obtain explicit owner approval before any engineering.
+
+### References
+
+- [BoT merchant payment customer experience circular, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Circulars/en/2023062016560668.pdf)
+- [BoT customer experience guideline, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2023062016582893.pdf)
