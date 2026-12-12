@@ -30,6 +30,7 @@
     "payment_request",
     "checkout_url",
     "checkout_expires_at",
+    "checkout_handoff_digest",
     "processing_tab",
     "queue_section",
     "operation",
@@ -324,6 +325,17 @@
       "fieldtype": "Datetime",
       "label": "Checkout Expires At",
       "read_only": 1
+    },
+    {
+      "fieldname": "checkout_handoff_digest",
+      "fieldtype": "Data",
+      "label": "Checkout Handoff Digest",
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1,
+      "print_hide": 1,
+      "report_hide": 1,
+      "unique": 1
     },
     {
       "fieldname": "payment_entry",

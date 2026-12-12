@@ -22,6 +22,16 @@ def enabled(*, hosted=False):
     )
 
 
+def handoff_enabled(settings):
+    return bool(
+        settings.enabled
+        and settings.environment == "Sandbox"
+        and settings.enable_native_payment_requests
+        and settings.enable_hosted_checkout
+        and settings.enable_checkout_handoff
+    )
+
+
 def check_access(request):
     require_role(ADMIN, OPERATOR)
     request.check_permission("read")
@@ -105,6 +115,7 @@ def get_action(name):
     return {
         "can_queue": bool(enabled() and supported_request(request)),
         "can_checkout": bool(enabled(hosted=True) and supported_request(request)),
+        "can_share_checkout": handoff_enabled(frappe.get_single(SETTINGS)),
         "collection": get_collection(request),
     }
 
@@ -169,14 +180,14 @@ def guard_cancel(doc, method=None):
         frappe.throw("Resolve the active AV collection before cancelling this Payment Request.")
 
 
-def checkout_context(name):
+def checkout_context(name, *, for_update=False):
     from av_payments_tz.core.api import checked_adapter
 
     request = frappe.get_doc(PAYMENT_REQUEST, name)
     check_access(request)
     if not enabled(hosted=True):
         frappe.throw("Hosted checkout is disabled.")
-    doc = frappe.get_doc(TRANSACTION, transaction_key(request))
+    doc = frappe.get_doc(TRANSACTION, transaction_key(request), for_update=for_update)
     doc.check_permission("read")
     if doc.payment_request != request.name or doc.operation != CHECKOUT:
         frappe.throw("No hosted checkout is linked to this Payment Request.")
@@ -188,15 +199,19 @@ def checkout_context(name):
 @frappe.whitelist(methods=["POST"])
 def checkout_link(name):
     request, doc, adapter = checkout_context(name)
-    if doc.status != "Pending" or not doc.checkout_expires_at or doc.checkout_expires_at <= now_datetime():
-        frappe.throw("The checkout link is unavailable or expired.")
-    source = frappe.get_doc(request.reference_doctype, request.reference_name)
     try:
-        if eligible_amount(request, source) != money(doc.amount):
-            raise ProviderError("payment_request_amount_changed")
-        return adapter.validate_checkout_url(doc.get_password("checkout_url"))
+        return validated_checkout_url(request, doc, adapter)
     except ProviderError as error:
         frappe.throw(f"The checkout link is unavailable ({error.code}).")
+
+
+def validated_checkout_url(request, doc, adapter):
+    if doc.status != "Pending" or not doc.checkout_expires_at or doc.checkout_expires_at <= now_datetime():
+        raise ProviderError("checkout_link_unavailable")
+    source = frappe.get_doc(request.reference_doctype, request.reference_name)
+    if eligible_amount(request, source) != money(doc.amount) or request.currency != doc.currency:
+        raise ProviderError("payment_request_amount_changed")
+    return adapter.validate_checkout_url(doc.get_password("checkout_url", raise_exception=False))
 
 
 @frappe.whitelist(methods=["POST"])

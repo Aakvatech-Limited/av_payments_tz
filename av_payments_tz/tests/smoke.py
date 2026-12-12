@@ -2,7 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from secrets import randbelow
 from threading import Event
 from unittest import TestCase
@@ -11,11 +11,12 @@ from unittest.mock import patch
 import frappe
 from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
 from frappe.desk.doctype.number_card.number_card import get_result
+from frappe.handler import execute_cmd
 from frappe.utils import getdate, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-from av_payments_tz.core import analytics, api, disbursement, jobs, payment_request
+from av_payments_tz.core import analytics, api, checkout_handoff, disbursement, jobs, payment_request
 from av_payments_tz.core.access import ADMIN, AUDITOR, OPERATOR
 from av_payments_tz.core.configuration import ATTEMPT, CONFIG, EVENT, ITEM, RULE, RUN, SETTINGS, TRANSACTION
 from av_payments_tz.core.contracts import (
@@ -87,16 +88,21 @@ def verify_install(*, upgraded=False):
     assert not frappe.get_single(SETTINGS).enabled, "New sites must start disabled"
     assert not frappe.get_single(SETTINGS).enable_native_payment_requests
     assert not frappe.get_single(SETTINGS).enable_hosted_checkout
+    assert not frappe.get_single(SETTINGS).enable_checkout_handoff
     selcom_enabled = frappe.db.get_value("AV Payment Provider", "selcom", "enabled")
     assert bool(selcom_enabled) == upgraded, "Upgrades preserve the Selcom setting from the legacy fixture"
     assert not frappe.db.get_value("AV Payment Provider", "azampay", "enabled")
     assert frappe.get_meta(TRANSACTION).get_field("payment_request").options == "Payment Request"
+    assert frappe.get_meta(TRANSACTION).get_field("checkout_handoff_digest").unique
 
 
 def verify_upgrade():
     assert frappe.conf.allow_tests, "Run this test on a disposable site with allow_tests"
     verify_install(upgraded=True)
     verify_legacy_evidence()
+    legacy_checkout = frappe.get_doc(TRANSACTION, {"operation": CHECKOUT, "status": "Pending"})
+    assert legacy_checkout.payment_request and legacy_checkout.checkout_expires_at
+    assert not legacy_checkout.checkout_handoff_digest
 
 
 def verify_legacy_evidence():
@@ -533,7 +539,7 @@ def verify_native_payment_requests(cfg, operator):
         post.assert_not_called()
         doc.reload()
         assert doc.status == "Failed" and doc.last_error == "payment_request_ineligible"
-        verify_sandbox_checkout(cfg, sources["checkout"])
+        verify_sandbox_checkout(cfg, sources["checkout"], operator)
         verify_supplier_staging(cfg, operator, service, price_list)
     finally:
         settings.reload()
@@ -542,7 +548,7 @@ def verify_native_payment_requests(cfg, operator):
         settings.save()
 
 
-def verify_sandbox_checkout(cfg, request):
+def verify_sandbox_checkout(cfg, request, operator):
     settings = frappe.get_single(SETTINGS)
     settings.enable_hosted_checkout = 1
     settings.save()
@@ -594,6 +600,7 @@ def verify_sandbox_checkout(cfg, request):
         assert checkout.status == "Pending" and checkout.amount == 100 and checkout.provider == "selcom"
         assert payment_request.checkout_link(request.name) == url
         assert frappe.db.get_value(TRANSACTION, name, "checkout_url") != url
+        verify_checkout_handoff(request, checkout, url, operator)
         with patch.object(
             Selcom,
             "send",
@@ -606,6 +613,87 @@ def verify_sandbox_checkout(cfg, request):
             assert payment_request.checkout_status(request.name) == "COMPLETED"
         checkout.reload()
         assert checkout.status == "Pending" and not checkout.payment_entry and not checkout.settled_amount
+
+
+def verify_checkout_handoff(request, checkout, provider_url, operator):
+    checks = TestCase()
+    settings = frappe.get_single(SETTINGS)
+    with checks.assertRaisesRegex(frappe.ValidationError, "Customer Checkout Links are disabled"):
+        checkout_handoff.issue_link(request.name)
+    settings.enable_checkout_handoff = 1
+    settings.save()
+    try:
+        with patch.dict(frappe.conf, {"host_name": "http://erp.example.test"}):
+            with checks.assertRaisesRegex(frappe.ValidationError, "public HTTPS host_name"):
+                checkout_handoff.issue_link(request.name)
+        with patch.dict(frappe.conf, {"host_name": "https://erp.example.test"}):
+            old_link = checkout_handoff.issue_link(request.name)
+            user = frappe.get_doc("User", operator)
+            user.add_roles("Accounts User")
+            frappe.set_user(operator)
+            try:
+                assert payment_request.get_action(request.name)["can_share_checkout"]
+                current_link = checkout_handoff.issue_link(request.name)
+            finally:
+                frappe.set_user("Administrator")
+                user.remove_roles("Accounts User")
+            assert current_link.startswith("https://erp.example.test/av-sandbox-checkout#")
+            old_token = old_link.split("#")[1]
+            current_token = current_link.split("#")[1]
+            assert old_token != current_token
+            assert checkout_handoff.token_digest(current_token) == frappe.db.get_value(
+                TRANSACTION, checkout.name, "checkout_handoff_digest"
+            )
+            frappe.set_user("Guest")
+            try:
+                with checks.assertRaises(frappe.PermissionError):
+                    checkout_handoff.issue_link(request.name)
+                assert not checkout_handoff.resolve_checkout(old_token)
+                assert not checkout_handoff.resolve_checkout("invalid-token")
+                response = redeem_checkout(current_token)
+                assert response.status_code == 303 and response.location == provider_url
+                assert response.headers["Cache-Control"] == "no-store"
+                assert response.headers["Referrer-Policy"] == "no-referrer"
+                assert current_token not in response.get_data(as_text=True)
+                assert redeem_checkout(current_token, query_only=True).status_code == 404
+                with checks.assertRaises(frappe.PermissionError):
+                    redeem_checkout(current_token, query_only=True, method="GET")
+            finally:
+                frappe.set_user("Administrator")
+
+        source = frappe.get_doc(request.reference_doctype, request.reference_name)
+        try:
+            frappe.db.set_value(source.doctype, source.name, "outstanding_amount", 50)
+            assert not checkout_handoff.resolve_checkout(current_token)
+        finally:
+            frappe.db.set_value(source.doctype, source.name, "outstanding_amount", source.outstanding_amount)
+        with patch.dict(frappe.conf, {"selcom_sandbox_checkout_hosts": ["other.example.test"]}):
+            assert not checkout_handoff.resolve_checkout(current_token)
+        with patch("av_payments_tz.core.payment_request.now_datetime") as clock:
+            clock.return_value = checkout.checkout_expires_at + timedelta(seconds=1)
+            assert not checkout_handoff.resolve_checkout(current_token)
+    finally:
+        settings.reload()
+        settings.enable_checkout_handoff = 0
+        settings.save()
+    assert not checkout_handoff.resolve_checkout(current_token)
+
+
+def redeem_checkout(token, *, query_only=False, method="POST"):
+    builder = EnvironBuilder(
+        method=method,
+        data=None if query_only else {"token": token},
+        query_string={"token": token} if query_only else None,
+    )
+    try:
+        with (
+            patch.object(frappe.local, "request", Request(builder.get_environ()), create=True),
+            patch.object(frappe.local, "request_ip", "192.0.2.123", create=True),
+            patch.object(frappe.local, "form_dict", frappe._dict(token=token), create=True),
+        ):
+            return execute_cmd("av_payments_tz.core.checkout_handoff.open_checkout")
+    finally:
+        builder.close()
 
 
 def verify_supplier_staging(cfg, operator, service, price_list):
