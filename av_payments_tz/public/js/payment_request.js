@@ -111,6 +111,17 @@ frappe.ui.form.on("Payment Request", {
 				});
 			}
 		}
+		if (collection.hosted_checkout && collection.customer_link_active) {
+			frm.add_custom_button(__("Revoke Sandbox Customer Link"), () => {
+				frappe.confirm(
+					__("Revoke the current AV customer link? This does not cancel the provider order."),
+					async () => {
+						await frappe.call("av_payments_tz.core.checkout_handoff.revoke_link", { name });
+						await frm.reload_doc();
+					}
+				);
+			});
+		}
 		if (collection.hosted_checkout && ["Pending", "Review"].includes(collection.status)) {
 			frm.add_custom_button(__("Check Sandbox Order Status"), async () => {
 				const { message: status } = await frappe.call(avPaymentRequestApi + ".checkout_status", { name });

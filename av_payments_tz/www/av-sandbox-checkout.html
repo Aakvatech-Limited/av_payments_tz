@@ -11,11 +11,13 @@
 <body>
     <main>
         <h1>Sandbox Checkout</h1>
-        <p id="checkout-status">Checkout link unavailable. Ask the sender for a current link.</p>
+        <p id="checkout-status" role="status" aria-live="polite">Checkout link unavailable. Ask the sender for a current link.</p>
+        <input type="hidden" id="checkout-csrf-token" value="{{ checkout_csrf_token | e }}">
         <form method="post" action="/api/method/av_payments_tz.core.checkout_handoff.open_checkout">
             <input type="hidden" name="csrf_token" value="{{ checkout_csrf_token | e }}">
             <input type="hidden" name="token" id="checkout-token">
             <button type="submit" id="checkout-continue" disabled>Continue to sandbox checkout</button>
+            <button type="button" id="checkout-check-status" disabled>Check sandbox order status</button>
         </form>
     </main>
 </body>
