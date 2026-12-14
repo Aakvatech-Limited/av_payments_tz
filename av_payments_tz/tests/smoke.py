@@ -102,7 +102,8 @@ def verify_upgrade():
     verify_legacy_evidence()
     legacy_checkout = frappe.get_doc(TRANSACTION, {"operation": CHECKOUT, "status": "Pending"})
     assert legacy_checkout.payment_request and legacy_checkout.checkout_expires_at
-    assert not legacy_checkout.checkout_handoff_digest
+    assert len(legacy_checkout.checkout_handoff_digest or "") == 64
+    int(legacy_checkout.checkout_handoff_digest, 16)
 
 
 def verify_legacy_evidence():
@@ -265,6 +266,8 @@ def verify_receipt(cfg, collection):
     party = api.new_document("Customer", customer_name=f"AV Payer {cfg.name}", customer_type="Individual")
     receivable = frappe.db.get_value("Company", cfg.company, "default_receivable_account")
     bank_ledger = frappe.db.get_value("Bank Account", cfg.bank_account, "account")
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "linked Sales Invoice or Sales Order"):
+        api.prepare_payment_entry(collection.name)
     receipt = api.new_document(
         "Payment Entry",
         payment_type="Receive",
@@ -477,6 +480,7 @@ def verify_native_payment_requests(cfg, operator):
     for fixture, doctype in (
         ("invoice", "Sales Invoice"),
         ("order", "Sales Order"),
+        ("advance", "Sales Order"),
         ("checkout", "Sales Invoice"),
     ):
         source_fields = (
@@ -528,6 +532,15 @@ def verify_native_payment_requests(cfg, operator):
         assert instructions["status"] == "Pending" and instructions["reference"] == doc.reference
         with checks.assertRaisesRegex(frappe.ValidationError, "Resolve the active AV collection"):
             invoice.cancel()
+        verify_prepared_receipt(cfg, invoice, doc, operator, "MOCK-NATIVE-INVOICE")
+
+        advance_request = sources["advance"]
+        advance = payment_request.queue_reference(advance_request.name, "255700000000")
+        with patch.object(TCBCMS, "post", return_value={"status": 0}):
+            jobs.process(TRANSACTION, advance["name"])
+        advance_doc = frappe.get_doc(TRANSACTION, advance["name"])
+        assert advance_doc.status == "Pending" and advance_doc.sales_order == advance_request.reference_name
+        verify_prepared_receipt(cfg, advance_request, advance_doc, operator, "MOCK-NATIVE-ADVANCE")
 
         order = sources["order"]
         advance = payment_request.queue_reference(order.name, "255700000000")
@@ -546,6 +559,70 @@ def verify_native_payment_requests(cfg, operator):
         settings.enable_native_payment_requests = 0
         settings.enable_hosted_checkout = 0
         settings.save()
+
+
+def verify_prepared_receipt(cfg, request, transaction, operator, external_id):
+    today = getdate().isoformat()
+    row = {
+        "ptid": external_id,
+        "acct_no": cfg.tcb_cms_settings[0].profile_id,
+        "reference": transaction.reference,
+        "amount": "100.00",
+        "trans_date": today + " 15:00:00.000",
+    }
+    with patch.object(TCBCMS, "post", return_value=[row]):
+        run = api.start_reconciliation(cfg.name, today, today)
+        jobs.process(RUN, run)
+    transaction.reload()
+    assert transaction.status == "Succeeded"
+    assert transaction.reconciliation_status == "Reconciled"
+    assert transaction.provider_verification_status == "Verified"
+
+    before = frappe.db.count("Payment Entry")
+    user = frappe.get_doc("User", operator)
+    frappe.set_user(operator)
+    try:
+        with TestCase().assertRaises(frappe.PermissionError):
+            api.prepare_payment_entry(transaction.name)
+    finally:
+        frappe.set_user("Administrator")
+    frappe.db.set_value("Payment Request", request.name, "outstanding_amount", 50)
+    try:
+        with TestCase().assertRaisesRegex(frappe.ValidationError, "no longer matches"):
+            api.prepare_payment_entry(transaction.name)
+    finally:
+        frappe.db.set_value("Payment Request", request.name, "outstanding_amount", 100)
+    frappe.db.set_value(TRANSACTION, transaction.name, "accounting_status", "Reversed")
+    try:
+        with TestCase().assertRaisesRegex(frappe.ValidationError, "verified, reconciled collection"):
+            api.prepare_payment_entry(transaction.name)
+    finally:
+        frappe.db.set_value(TRANSACTION, transaction.name, "accounting_status", "Unposted")
+    user.add_roles("Accounts User")
+    frappe.set_user(operator)
+    try:
+        entry = api.prepare_payment_entry(transaction.name)
+    finally:
+        frappe.set_user("Administrator")
+        user.remove_roles("Accounts User")
+    assert entry.is_new() and frappe.db.count("Payment Entry") == before
+    assert entry.payment_type == "Receive" and entry.company == transaction.company
+    assert entry.party_type == "Customer" and entry.party == request.party
+    assert entry.paid_to == frappe.db.get_value("Bank Account", cfg.bank_account, "account")
+    assert entry.mode_of_payment == cfg.mode_of_payment
+    assert entry.paid_to_account_currency == transaction.currency
+    assert entry.received_amount == transaction.settled_amount
+    assert entry.reference_no == transaction.reference and getdate(entry.reference_date) == getdate()
+    assert len(entry.references) == 1
+    reference = entry.references[0]
+    assert reference.reference_doctype == request.reference_doctype
+    assert reference.reference_name == request.reference_name
+    assert (
+        reference.payment_request == request.name and reference.allocated_amount == transaction.settled_amount
+    )
+    assert transaction.name in entry.remarks
+    transaction.reload()
+    assert not transaction.payment_entry and transaction.accounting_status == "Unposted"
 
 
 def verify_sandbox_checkout(cfg, request, operator):

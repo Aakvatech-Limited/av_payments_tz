@@ -212,7 +212,7 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | ARCH-009 | Open | Migration and backward compatibility: preserve TCB records, references, attempt/event keys and existing receipts; test fresh install, upgrade and rollback strategy; no destructive automatic migration. |
 | ERP-001 | Implemented for TCB references; verification tracked below | Native inward Payment Request against Sales Invoice/Sales Order using standard amounts, company and currency; do not require optional gateway fields; link AV intent and expose instructions/hosted link with feature flag. |
 | ERP-002 | Partial — Selcom sandbox handoff | An authorized staff member can share an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Customer-facing payment status, callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md). |
-| ERP-003 | Open | Verified receipt via standard Payment Entry APIs; customer, company, account, currency and amount validated; lock posting and invoice allocation; partial payments/advances/unallocated receipts use supported ERPNext paths; no duplicate authorization callback. |
+| ERP-003 | Partial — draft receipt preparation and submitted-entry linking | A verified, reconciled collection linked to a Sales Invoice or Sales Order can prepare an unsaved receipt through ERPNext's standard Payment Entry mapper. Customer, company, source, account, currency, amount, Payment Request and settlement evidence are revalidated. Finance remains responsible for saving and submitting; the existing link action revalidates the submitted entry. Multi-source allocation, unallocated receipts, automatic posting and duplicate callback authorization remain open. See ERP-003A below. |
 | ERP-004 | Open | Customer reference aliases, lookup and validation for unsolicited C2B; explicit matching/review for unknown payer, stale invoice, overpayment and late receipt; no silent allocation. |
 | ERP-005 | Open | POS and customer portal integration where supported; POS confirmation independent of initiation; existing e-commerce app compatibility assessed, not assumed. |
 | ERP-006 | Open | Standard Payment Reconciliation and Bank Reconciliation reuse; clearing GL accounts per merchant/currency, fees and payout entries via supported Payment Entry/Journal Entry; accounting sign-off with examples. |
@@ -536,3 +536,21 @@ Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TI
 
 - [BoT merchant payment customer experience circular, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Circulars/en/2023062016560668.pdf)
 - [BoT customer experience guideline, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2023062016582893.pdf)
+
+
+## 24. ERP-003A — Finance-reviewed draft receipt preparation (2026-12-14)
+
+**Priority:** Phase 1 accounting control after provider verification and reconciliation.
+
+**Status:** Engineering complete in this batch; rendered role checks, live bank evidence and Finance UAT remain open.
+
+**Scope:** Prepare an exact ERPNext Payment Entry draft from an existing verified collection without automatically saving, submitting, linking or posting it.
+
+- [x] **ERP-003A-01 — Eligibility and locking:** Restrict preparation to authorized inbound transactions that are Succeeded, Reconciled, provider-Verified, unposted and linked to one submitted Sales Invoice or Sales Order. Lock the transaction and source during preparation and reject unresolved settlement exceptions.
+- [x] **ERP-003A-02 — Standard ERPNext mapper:** Use ERPNext v16 `get_payment_entry` with the verified settled amount and configured company bank ledger. Revalidate company, customer, currency, Mode of Payment, source allocation, Payment Request and matched settlement date.
+- [x] **ERP-003A-03 — Finance-controlled posting:** Return an unsaved Payment Entry with the provider reference and source allocation. Do not insert, submit, link, post GL entries or change AV accounting status. Keep the existing submitted-entry linking control as a separate action.
+- [x] **ERP-003A-04 — Invoice and advance coverage:** Support one linked Sales Invoice receipt and one linked Sales Order advance through their native Payment Requests. Reject source-less collections rather than guessing a customer or allocation.
+- [x] **ERP-003A-05 — Roles and company isolation:** Require the AV Payments Administrator/Operator role, company access, source read access and ERPNext Payment Entry create permission. Navigation does not grant accounting permissions.
+- [x] **ERP-003A-06 — Entry point, verification and onboarding:** Add **Prepare Draft Payment Entry** to the existing AV Payment Transaction form, update the TCB CMS runbook and cover permissions, changed amounts, invoice/advance mapping, no database write and existing manual link/cancel regressions. Exact-head CI and migration evidence are recorded on the implementation PR; keep it draft while required rendered or live evidence is pending.
+
+**Remaining ERP-003 gates:** Multi-source and partial allocation, customer advances without a Sales Order, unidentified/unallocated receipts, automated submission/posting, callback authorization, foreign party-account currencies, live provider evidence and Finance accounting sign-off remain open. No production activation is authorized by this batch.
