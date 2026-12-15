@@ -1,0 +1,260 @@
+{
+  "doctype": "DocType",
+  "name": "AV Songoro Statement Run",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "allow_rename": 0,
+  "field_order": [
+    "company",
+    "bank_account",
+    "currency",
+    "feed",
+    "environment",
+    "configuration_fingerprint",
+    "source",
+    "requested_by",
+    "start_date",
+    "end_date",
+    "status",
+    "request_ref",
+    "response_ref",
+    "response_date",
+    "error_code",
+    "retry_history",
+    "opening_balance",
+    "closing_balance",
+    "total_debits",
+    "total_credits",
+    "row_count",
+    "new_rows",
+    "duplicate_rows",
+    "exception_rows",
+    "imported_rows",
+    "approved_by",
+    "imported_at",
+    "preview_fingerprint",
+    "lines"
+  ],
+  "fields": [
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "options": "Company",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "options": "Bank Account",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Select",
+      "label": "Currency",
+      "reqd": 1,
+      "options": "TZS\nUSD",
+      "default": "TZS"
+    },
+    {
+      "fieldname": "feed",
+      "fieldtype": "Link",
+      "label": "Feed",
+      "reqd": 1,
+      "options": "AV Songoro Feed",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Data",
+      "label": "Environment",
+      "read_only": 1
+    },
+    {
+      "fieldname": "configuration_fingerprint",
+      "fieldtype": "Data",
+      "label": "Configuration Fingerprint",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "source",
+      "fieldtype": "Select",
+      "label": "Source",
+      "read_only": 1,
+      "options": "Manual\nScheduled\nConnection Check"
+    },
+    {
+      "fieldname": "requested_by",
+      "fieldtype": "Link",
+      "label": "Requested By",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "start_date",
+      "fieldtype": "Date",
+      "label": "Start Date",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "end_date",
+      "fieldtype": "Date",
+      "label": "End Date",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "read_only": 1,
+      "options": "Fetching\nValidated\nReview\nFailed\nImported\nChecked",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "request_ref",
+      "fieldtype": "Data",
+      "label": "Request Ref",
+      "read_only": 1
+    },
+    {
+      "fieldname": "response_ref",
+      "fieldtype": "Data",
+      "label": "Response Ref",
+      "read_only": 1
+    },
+    {
+      "fieldname": "response_date",
+      "fieldtype": "Data",
+      "label": "Response Date",
+      "read_only": 1
+    },
+    {
+      "fieldname": "error_code",
+      "fieldtype": "Data",
+      "label": "Error Code",
+      "read_only": 1
+    },
+    {
+      "fieldname": "retry_history",
+      "fieldtype": "Small Text",
+      "label": "Retry History",
+      "read_only": 1
+    },
+    {
+      "fieldname": "opening_balance",
+      "fieldtype": "Currency",
+      "label": "Opening Balance",
+      "read_only": 1,
+      "options": "currency",
+      "precision": "2"
+    },
+    {
+      "fieldname": "closing_balance",
+      "fieldtype": "Currency",
+      "label": "Closing Balance",
+      "read_only": 1,
+      "options": "currency",
+      "precision": "2"
+    },
+    {
+      "fieldname": "total_debits",
+      "fieldtype": "Currency",
+      "label": "Total Debits",
+      "read_only": 1,
+      "options": "currency",
+      "precision": "2"
+    },
+    {
+      "fieldname": "total_credits",
+      "fieldtype": "Currency",
+      "label": "Total Credits",
+      "read_only": 1,
+      "options": "currency",
+      "precision": "2"
+    },
+    {
+      "fieldname": "row_count",
+      "fieldtype": "Int",
+      "label": "Row Count",
+      "read_only": 1
+    },
+    {
+      "fieldname": "new_rows",
+      "fieldtype": "Int",
+      "label": "New Rows",
+      "read_only": 1
+    },
+    {
+      "fieldname": "duplicate_rows",
+      "fieldtype": "Int",
+      "label": "Duplicate Rows",
+      "read_only": 1
+    },
+    {
+      "fieldname": "exception_rows",
+      "fieldtype": "Int",
+      "label": "Exception Rows",
+      "read_only": 1
+    },
+    {
+      "fieldname": "imported_rows",
+      "fieldtype": "Int",
+      "label": "Imported Rows",
+      "read_only": 1
+    },
+    {
+      "fieldname": "approved_by",
+      "fieldtype": "Link",
+      "label": "Approved By",
+      "read_only": 1,
+      "options": "User"
+    },
+    {
+      "fieldname": "imported_at",
+      "fieldtype": "Datetime",
+      "label": "Imported At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "preview_fingerprint",
+      "fieldtype": "Data",
+      "label": "Preview Fingerprint",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "lines",
+      "fieldtype": "Table",
+      "label": "Lines",
+      "read_only": 1,
+      "options": "AV Songoro Statement Row"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "autoname": "hash",
+  "sort_field": "creation",
+  "sort_order": "DESC"
+}

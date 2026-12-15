@@ -211,8 +211,8 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | ARCH-008 | Open | Common settlement batch/item model for gross collections, refunds, charges, net payouts, bank credits and adjustments; reconcile via ERPNext Bank Transaction; statement CSV/XLSX fallback with provenance, duplicate checks and control totals. Never infer payout from order status. |
 | ARCH-009 | Open | Migration and backward compatibility: preserve TCB records, references, attempt/event keys and existing receipts; test fresh install, upgrade and rollback strategy; no destructive automatic migration. |
 | ERP-001 | Implemented for TCB references; verification tracked below | Native inward Payment Request against Sales Invoice/Sales Order using standard amounts, company and currency; do not require optional gateway fields; link AV intent and expose instructions/hosted link with feature flag. |
-| ERP-002 | Partial — Selcom sandbox handoff | An authorized staff member can share an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Customer-facing payment status, callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md). |
-| ERP-003 | Partial — draft receipt preparation and submitted-entry linking | A verified, reconciled collection linked to a Sales Invoice or Sales Order can prepare an unsaved receipt through ERPNext's standard Payment Entry mapper. Customer, company, source, account, currency, amount, Payment Request and settlement evidence are revalidated. Finance remains responsible for saving and submitting; the existing link action revalidates the submitted entry. Multi-source allocation, unallocated receipts, automatic posting and duplicate callback authorization remain open. See ERP-003A below. |
+| ERP-002 | Partial — Selcom sandbox handoff and status | An authorized staff member can share or revoke an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Its customer page can request a coarse provider-verified sandbox status without exposing order or payer details and explicitly does not assert ERPNext settlement. Callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md) and ERP-002A below. |
+| ERP-003 | Open | Verified receipt via standard Payment Entry APIs; customer, company, account, currency and amount validated; lock posting and invoice allocation; partial payments/advances/unallocated receipts use supported ERPNext paths; no duplicate authorization callback. |
 | ERP-004 | Open | Customer reference aliases, lookup and validation for unsolicited C2B; explicit matching/review for unknown payer, stale invoice, overpayment and late receipt; no silent allocation. |
 | ERP-005 | Open | POS and customer portal integration where supported; POS confirmation independent of initiation; existing e-commerce app compatibility assessed, not assumed. |
 | ERP-006 | Open | Standard Payment Reconciliation and Bank Reconciliation reuse; clearing GL accounts per merchant/currency, fees and payout entries via supported Payment Entry/Journal Entry; accounting sign-off with examples. |
@@ -280,11 +280,29 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | QA-001 | Open | For every feature PR: business model, role/company isolation, Desktop/Dock/Sidebar/Workspace, Number Cards, Dashboard Charts/Sources and Dashboard coverage; reuse verified artifacts or add meaningful metrics. |
 | QA-002 | Open | Operational dashboard by provider/channel/company/currency: confirmed gross, pending, failures, unknown, unmatched, clearing aging, gross/net/fees, payout exceptions, outbound approval and batch status. Define dates, grain, deduplication, permissions and drilldowns. |
 | QA-003 | Open | Contract fixtures and negative tests for every enabled operation; concurrent callback/posting/retry, expired token, wrong amount/account, changed row, late success, partial and duplicate events, provider outage, permissions and migration. |
-| QA-004 | Open | Parse exact-head pyproject.toml; verify Frappe/ERPNext v16 dependency declarations, Python/Pilot compatibility, module/controller packaging, clean install, upgrade, CI and browser navigation. Apply frappe-maintenance rules and document enrollment. |
+| QA-004 | Partial — exact-head packaging gate implemented | Parse exact-head pyproject.toml; verify Frappe/ERPNext v16 dependency declarations, Python/Pilot compatibility, module/controller packaging, clean install, upgrade, CI and browser navigation. Apply frappe-maintenance rules and document enrollment. |
 | QA-005 | Open | Provider onboarding runbooks, operator manuals with screenshots, accounting examples, support escalation and reconciliation SOP; update documentation with each feature. |
 | QA-006 | Open | Production promotion only after provider and accounting sign-off, sandbox and controlled live tests, verified reconciliation totals, rollback and emergency disable. Start all new financial capabilities disabled. |
 
 Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Each requirement row records its implementation status. Existing TCB checkmarks are retained as historical evidence. Production capabilities require the verification and approval in QA-006.
+
+### QA-004A — Exact-head Frappe v16 packaging gate (2026-12-12)
+
+**Status:** Engineering complete; GitHub workflow and disposable-site CI evidence are recorded in the
+implementation PR. Pilot runtime validation and rendered browser navigation remain under QA-004.
+
+- [x] **QA-004A-01:** Check out and verify the exact pull-request head before packaging tests.
+- [x] **QA-004A-02:** Parse the root TOML and enforce the Frappe v16 range, valid dependency
+  specifiers, literal ERPNext `required_apps`, implicit Frappe hooks behavior, and both ordered v16
+  patch phases.
+- [x] **QA-004A-03:** Audit tracked module packages, all JSON exports, and every standard DocType
+  controller and expected class.
+- [x] **QA-004A-04:** Build the wheel and verify that tracked Python and Frappe data files are
+  packaged. Keep the existing clean-install, base-to-head migration, smoke-flow, and uninstall job as
+  separate site evidence.
+- [x] **QA-004A-05:** Document the local commands and confirm this repository remains outside the
+  central CI enrollment list. The repository packaging workflow is the enforcement point for this
+  batch.
 
 ### Batch 1A implementation evidence (2026-12-05)
 
@@ -362,7 +380,7 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 ## 20. TCB-STMT — TCB Songoro bank statements and ERPNext reconciliation
 
 **Priority:** 0  
-**Status:** Open for engineering. Internal testing, live bank verification and production activation are pending.  
+**Status:** Engineering implementation is available for review. Internal testing, live bank verification and production activation are pending. See the [Songoro setup and verification guide](docs/tcb-songoro-statements.md).
 **Scheduled backlog eligibility:** Priority 0. Select the Songoro engineering work as one coordinated batch for one PR against `version-16-hotfix`. Include tasks `TCB-STMT-004`–`TCB-STMT-011` and `TCB-STMT-013`–`TCB-STMT-015`. Implement against the documented contract, run automated fixture and available disposable-site checks, and open the PR with the remaining verification recorded. After the PR opens, use `TCB-STMT-012` for internal testing and the controlled pilot. Track bank confirmations separately under `TCB-STMT-001`–`TCB-STMT-003` and production activation under `TCB-STMT-016`. Bank-dependent checks and production approval remain open when access or evidence is pending.
 
 **Pilot:** One TCB Company Bank Account. Start with manual preview and approval, then verify the account's configured pull schedule, automatic import and exact-match reconciliation before production activation.
@@ -503,6 +521,10 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 **Exit criteria:** A single tested shared engine is reusable by TCB, NMB and future providers without duplicated TLV/CRC/rendering code. Provider-specific live behavior remains gated until verified. Existing payment and statement processing remains backward compatible.
 
+**Engineering PR progress (2026-12-11):** Shared strict ASCII TIPS codec, CRC, typed merchant model, opt-in adapter contract and initial unit fixtures committed on the feature branch. TANQR-01/02/08 partially implemented; TANQR-03–07 and full standard coverage remain open. No live capabilities enabled. CI, authoritative full QR vectors, installed tests and bank UAT remain pending. See `docs/tanqr.md`.
+
+
+**PR #15 follow-up:** Added validated PNG renderer, disabled-by-default configuration switch, immutable transaction payload/timestamp, permission-checked Sales Invoice / Payment Request / AV Payment Transaction actions, authenticated print helper and renderer/adapter fixture tests. TANQR-03 remains partial for POS checkout, customer portal and installed verification. TANQR-02 remains partial for merchant-specific configuration; TANQR-04/05 acquiring adapters await authoritative contracts; TANQR-06 reuses the existing collection lifecycle but integration regression tests remain open; TANQR-07 QR analytics and installed first-use remain open; TANQR-08 tests added but execution evidence pending. Do not mark the batch complete.
 
 ## 22. Merchant customer experience and extended settlement research — TANQR-CX-01 (2026-12-12)
 
@@ -537,6 +559,22 @@ Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TI
 - [BoT merchant payment customer experience circular, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Circulars/en/2023062016560668.pdf)
 - [BoT customer experience guideline, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2023062016582893.pdf)
 
+
+## 23. ERP-002A — Sandbox customer status and AV link revocation (2026-12-13)
+
+**Priority:** Phase 1 follow-up after the merged ERP-002 customer handoff.
+
+**Status:** Engineering complete in this batch; exact provider and Finance UAT remain open.
+
+**Scope:** Complete the safe customer-facing portion of the existing Selcom sandbox handoff without adding provider cancellation, callbacks, settlement posting or production enablement.
+
+- [x] **ERP-002A-01 — Customer status entry point:** Add an explicit status action to the existing signed-out sandbox checkout page. Keep the bearer token in the URL fragment and POST it only to the same-origin status method.
+- [x] **ERP-002A-02 — Safe provider verification:** Revalidate the current handoff, source amount, company, currency, configuration, approved destination and expiry before querying the provider. Return only waiting, completed, cancelled, rejected or unavailable customer states; expose no order reference, amount, payer or credentials.
+- [x] **ERP-002A-03 — No false settlement:** State explicitly that provider completion is not ERPNext settlement. Status checks create no Payment Entry, allocation, settlement evidence or transaction-state change.
+- [x] **ERP-002A-04 — Authorized AV revocation:** Let an authorized operator revoke the current AV customer link from Payment Request. Revocation is idempotent and does not claim or attempt provider-order cancellation.
+- [x] **ERP-002A-05 — Verification and handover:** Add guest, invalid/replaced/revoked token, role, expiry, source-change, provider-status and no-accounting regression coverage; update the sandbox checkout runbook. Source checks are complete. Disposable-site migration/flow, exact-head CI and rendered signed-out browser evidence are recorded on the implementation PR; keep it draft while any required evidence is pending.
+
+**Remaining ERP-002 gates:** Confirm the merchant's exact sandbox status semantics, callback authentication and cancellation contract; implement provider cancellation only from an approved contract; verify settlement independently; complete signed-out sandbox and Finance UAT. No production activation is authorized by this batch.
 
 ## 24. ERP-003A — Finance-reviewed draft receipt preparation (2026-12-14)
 

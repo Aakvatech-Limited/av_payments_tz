@@ -22,6 +22,7 @@ BULK_DISBURSE = "Initiate Bulk Disbursement"
 BALANCE = "Get Balance"
 STATEMENT = "Get Statement"
 REFUND = "Refund Payment"
+TANQR = "Generate TANQR"
 
 WORKER_OPERATIONS = frozenset((CREATE, CANCEL, RECONCILE, CHECKOUT))
 
@@ -160,6 +161,9 @@ class Adapter:
         raise UnsupportedOperation()
 
     def get_statement(self, start_date, end_date):
+        raise UnsupportedOperation()
+
+    def tanqr_instructions(self, transaction):
         raise UnsupportedOperation()
 
     def refund(self, request):

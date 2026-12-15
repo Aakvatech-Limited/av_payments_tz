@@ -1,0 +1,38 @@
+name: AV Payments Packaging Gate
+
+on:
+  pull_request:
+    branches: [version-16-hotfix, version-16]
+  push:
+    branches: [version-16-hotfix, version-16]
+
+permissions:
+  contents: read
+
+jobs:
+  exact-head-packaging:
+    name: Exact-head Frappe v16 packaging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Confirm exact revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install gate dependencies
+        run: python -m pip install "packaging>=24,<27"
+      - name: Validate Pilot metadata and tracked Frappe packages
+        run: |
+          python scripts/check_pilot_dependencies.py . --major 16 --require-patch-sections
+          python scripts/check_frappe_package.py .
+      - name: Build and audit wheel contents
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python scripts/check_frappe_package.py . --wheel "$(find dist -maxdepth 1 -name '*.whl' -print -quit)"

@@ -34,6 +34,7 @@ jobs:
           python -m compileall -q av_payments_tz
           find av_payments_tz -name '*.js' -print0 | xargs -0 -r -n 1 node --check
           python -m unittest discover -s av_payments_tz/tests -p 'test_unit*.py'
+          python -m unittest av_payments_tz.tests.test_tanqr
           if rg -n 'frappe\.db\.sql\s*\(' av_payments_tz --type py; then exit 1; fi
       - name: Audit application dependencies
         run: pip-audit .
@@ -96,6 +97,7 @@ jobs:
           bench --site payments.local set-config allow_tests 1 --parse
           bench --site payments.local execute av_payments_tz.tests.smoke.verify_flow
           bench --site payments.local execute av_payments_tz.tests.nmb_smoke.verify_statement_flow
+          bench --site payments.local execute av_payments_tz.tests.songoro_smoke.verify_statement_flow
       - name: Verify upgrade from the pull request base
         if: github.event_name == 'pull_request'
         env:
@@ -116,6 +118,7 @@ jobs:
           bench --site payments-upgrade.local migrate
           bench --site payments-upgrade.local execute av_payments_tz.tests.smoke.verify_upgrade
           bench --site payments-upgrade.local execute av_payments_tz.tests.nmb_smoke.verify_statement_flow
+          bench --site payments-upgrade.local execute av_payments_tz.tests.songoro_smoke.verify_statement_flow
       - name: Verify uninstall
         run: |
           cd "$RUNNER_TEMP/payments-bench"

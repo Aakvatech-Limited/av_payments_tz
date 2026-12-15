@@ -1,0 +1,14 @@
+{
+  "doctype": "Number Card",
+  "name": "AV TANQR Pending",
+  "module": "AV Payments",
+  "label": "AV TANQR Pending",
+  "type": "Document Type",
+  "document_type": "AV Payment Transaction",
+  "function": "Count",
+  "filters_json": "[[\"tanqr_generated_at\",\"is\",\"set\"],[\"status\",\"=\",\"Pending\"],[\"operation\",\"=\",\"Create Reference\"]]",
+  "dynamic_filters_json": "[]",
+  "is_public": 1,
+  "is_standard": 1,
+  "show_percentage_stats": 0
+}

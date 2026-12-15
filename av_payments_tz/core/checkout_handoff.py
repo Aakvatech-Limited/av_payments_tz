@@ -15,6 +15,7 @@ from av_payments_tz.core.contracts import CHECKOUT, ProviderError
 from av_payments_tz.core.payment_request import (
     PAYMENT_REQUEST,
     checkout_context,
+    checkout_record,
     handoff_enabled,
     supported_request,
     transaction_key,
@@ -58,7 +59,16 @@ def token_digest(token):
     return sha256(token.encode("ascii")).hexdigest()
 
 
-def resolve_checkout(token):
+@frappe.whitelist(methods=["POST"])
+def revoke_link(name):
+    _, doc = checkout_record(name, for_update=True)
+    if not doc.checkout_handoff_digest:
+        return False
+    frappe.db.set_value(TRANSACTION, doc.name, "checkout_handoff_digest", None)
+    return True
+
+
+def resolve_handoff(token):
     if not isinstance(token, str) or not TOKEN_PATTERN.fullmatch(token):
         return None
     settings = frappe.get_single(SETTINGS)
@@ -87,9 +97,58 @@ def resolve_checkout(token):
         ):
             return None
         adapter = active_adapter(configuration, CHECKOUT, settings)
-        return validated_checkout_url(request, doc, adapter)
+        destination = validated_checkout_url(request, doc, adapter)
+        return request, doc, adapter, destination
     except ProviderError, frappe.DoesNotExistError, ValueError:
         return None
+
+
+def resolve_checkout(token):
+    context = resolve_handoff(token)
+    return context[3] if context else None
+
+
+def customer_message(status):
+    if status in ("PENDING", "INPROGRESS"):
+        return {
+            "state": "waiting",
+            "message": "The payment provider reports that this sandbox order is still awaiting payment.",
+        }
+    if status == "COMPLETED":
+        return {
+            "state": "completed",
+            "message": (
+                "The payment provider reports that this sandbox order is completed. "
+                "ERPNext settlement is not yet confirmed."
+            ),
+        }
+    if status in ("CANCELLED", "USERCANCELLED"):
+        return {
+            "state": "cancelled",
+            "message": "The payment provider reports that this sandbox order is cancelled.",
+        }
+    if status == "REJECTED":
+        return {
+            "state": "rejected",
+            "message": "The payment provider reports that this sandbox order was rejected.",
+        }
+    return {
+        "state": "unavailable",
+        "message": "Checkout status is unavailable. Ask the sender to review the Payment Request.",
+    }
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=10, seconds=60, methods=["POST"])
+def checkout_status(token):
+    context = resolve_handoff(token)
+    if not context:
+        return customer_message(None)
+    _, doc, adapter, _ = context
+    try:
+        return customer_message(adapter.query_status(doc.reference, doc.amount))
+    except ProviderError, ValueError:
+        return customer_message(None)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])

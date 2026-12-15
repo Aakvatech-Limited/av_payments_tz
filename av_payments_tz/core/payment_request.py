@@ -103,6 +103,7 @@ def get_collection(request, *, for_update=False):
         "status": doc.status,
         "reference": reference,
         "hosted_checkout": doc.operation == CHECKOUT,
+        "customer_link_active": bool(doc.checkout_handoff_digest),
         "amount": doc.amount,
         "currency": doc.currency,
     }
@@ -180,18 +181,23 @@ def guard_cancel(doc, method=None):
         frappe.throw("Resolve the active AV collection before cancelling this Payment Request.")
 
 
-def checkout_context(name, *, for_update=False):
-    from av_payments_tz.core.api import checked_adapter
-
+def checkout_record(name, *, for_update=False):
     request = frappe.get_doc(PAYMENT_REQUEST, name)
     check_access(request)
-    if not enabled(hosted=True):
-        frappe.throw("Hosted checkout is disabled.")
     doc = frappe.get_doc(TRANSACTION, transaction_key(request), for_update=for_update)
     doc.check_permission("read")
     if doc.payment_request != request.name or doc.operation != CHECKOUT:
         frappe.throw("No hosted checkout is linked to this Payment Request.")
     frappe.get_doc(request.reference_doctype, request.reference_name).check_permission("read")
+    return request, doc
+
+
+def checkout_context(name, *, for_update=False):
+    from av_payments_tz.core.api import checked_adapter
+
+    request, doc = checkout_record(name, for_update=for_update)
+    if not enabled(hosted=True):
+        frappe.throw("Hosted checkout is disabled.")
     adapter = checked_adapter(frappe.get_doc(CONFIG, doc.configuration), CHECKOUT)
     return request, doc, adapter
 

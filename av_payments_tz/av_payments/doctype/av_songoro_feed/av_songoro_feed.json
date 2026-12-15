@@ -1,0 +1,312 @@
+{
+  "doctype": "DocType",
+  "name": "AV Songoro Feed",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "allow_rename": 0,
+  "field_order": [
+    "company",
+    "bank_account",
+    "currency",
+    "environment",
+    "statement_account",
+    "client_id",
+    "client_secret",
+    "enabled",
+    "statement_contract_confirmed",
+    "import_from",
+    "timeout_seconds",
+    "max_window_days",
+    "schedule",
+    "schedule_enabled",
+    "frequency",
+    "weekly_day",
+    "pull_time",
+    "bank_lag_days",
+    "overlap_days",
+    "automatic_matching",
+    "date_tolerance_days",
+    "match_lookback_days",
+    "morning_handoff",
+    "morning_cutoff",
+    "schedule_state",
+    "schedule_slot",
+    "schedule_attempts",
+    "last_fetch_at",
+    "covered_through",
+    "last_scheduled_at",
+    "next_scheduled_at",
+    "last_error",
+    "reconciliation_error",
+    "match_next_at",
+    "match_attempts"
+  ],
+  "fields": [
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "options": "Company",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "options": "Bank Account",
+      "in_list_view": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "currency",
+      "fieldtype": "Select",
+      "label": "Currency",
+      "reqd": 1,
+      "options": "TZS\nUSD",
+      "default": "TZS"
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Select",
+      "label": "Environment",
+      "reqd": 1,
+      "options": "UAT\nProduction",
+      "default": "UAT"
+    },
+    {
+      "fieldname": "statement_account",
+      "fieldtype": "Data",
+      "label": "Statement Account",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "client_id",
+      "fieldtype": "Data",
+      "label": "Client Id",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "client_secret",
+      "fieldtype": "Password",
+      "label": "Client Secret",
+      "reqd": 1,
+      "permlevel": 1
+    },
+    {
+      "fieldname": "enabled",
+      "fieldtype": "Check",
+      "label": "Enabled",
+      "default": "0"
+    },
+    {
+      "fieldname": "statement_contract_confirmed",
+      "fieldtype": "Check",
+      "label": "Statement Contract Confirmed",
+      "default": "0",
+      "description": "Confirm bank coverage, ordering, amount and stable-reference semantics for this account."
+    },
+    {
+      "fieldname": "import_from",
+      "fieldtype": "Date",
+      "label": "Import From",
+      "reqd": 1
+    },
+    {
+      "fieldname": "timeout_seconds",
+      "fieldtype": "Int",
+      "label": "Timeout Seconds",
+      "reqd": 1,
+      "default": "15"
+    },
+    {
+      "fieldname": "max_window_days",
+      "fieldtype": "Int",
+      "label": "Max Window Days",
+      "reqd": 1,
+      "default": "7"
+    },
+    {
+      "fieldname": "schedule",
+      "fieldtype": "Section Break",
+      "label": "Schedule"
+    },
+    {
+      "fieldname": "schedule_enabled",
+      "fieldtype": "Check",
+      "label": "Schedule Enabled",
+      "default": "0"
+    },
+    {
+      "fieldname": "frequency",
+      "fieldtype": "Select",
+      "label": "Frequency",
+      "reqd": 1,
+      "options": "Daily\nWeekly",
+      "default": "Daily"
+    },
+    {
+      "fieldname": "weekly_day",
+      "fieldtype": "Select",
+      "label": "Weekly Day",
+      "options": "\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+    },
+    {
+      "fieldname": "pull_time",
+      "fieldtype": "Time",
+      "label": "Pull Time",
+      "description": "Africa/Dar_es_Salaam local time."
+    },
+    {
+      "fieldname": "bank_lag_days",
+      "fieldtype": "Int",
+      "label": "Bank Lag Days",
+      "reqd": 1,
+      "default": "1"
+    },
+    {
+      "fieldname": "overlap_days",
+      "fieldtype": "Int",
+      "label": "Overlap Days",
+      "default": "1"
+    },
+    {
+      "fieldname": "automatic_matching",
+      "fieldtype": "Check",
+      "label": "Automatic Matching",
+      "default": "0",
+      "description": "Enable only after Finance verifies Songoro references against submitted ERPNext vouchers."
+    },
+    {
+      "fieldname": "date_tolerance_days",
+      "fieldtype": "Int",
+      "label": "Date Tolerance Days",
+      "default": "2"
+    },
+    {
+      "fieldname": "match_lookback_days",
+      "fieldtype": "Int",
+      "label": "Match Lookback Days",
+      "reqd": 1,
+      "default": "30"
+    },
+    {
+      "fieldname": "morning_handoff",
+      "fieldtype": "Section Break",
+      "label": "Morning Handoff"
+    },
+    {
+      "fieldname": "morning_cutoff",
+      "fieldtype": "Time",
+      "label": "Morning Cutoff",
+      "default": "08:00:00",
+      "description": "Africa/Dar_es_Salaam local time."
+    },
+    {
+      "fieldname": "schedule_state",
+      "fieldtype": "Select",
+      "label": "Schedule State",
+      "read_only": 1,
+      "options": "\nWaiting\nDue\nRetry\nDelayed\nCurrent",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "schedule_slot",
+      "fieldtype": "Datetime",
+      "label": "Schedule Slot",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "schedule_attempts",
+      "fieldtype": "Int",
+      "label": "Schedule Attempts",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "last_fetch_at",
+      "fieldtype": "Datetime",
+      "label": "Last Fetch At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "covered_through",
+      "fieldtype": "Date",
+      "label": "Covered Through",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "last_scheduled_at",
+      "fieldtype": "Datetime",
+      "label": "Last Scheduled At",
+      "read_only": 1,
+      "description": "Africa/Dar_es_Salaam local time."
+    },
+    {
+      "fieldname": "next_scheduled_at",
+      "fieldtype": "Datetime",
+      "label": "Next Scheduled At",
+      "read_only": 1,
+      "description": "Africa/Dar_es_Salaam local time."
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Data",
+      "label": "Last Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reconciliation_error",
+      "fieldtype": "Data",
+      "label": "Reconciliation Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "match_next_at",
+      "fieldtype": "Datetime",
+      "label": "Match Next At",
+      "read_only": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "match_attempts",
+      "fieldtype": "Int",
+      "label": "Match Attempts",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1,
+      "create": 1,
+      "write": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Administrator",
+      "permlevel": 1,
+      "read": 1,
+      "write": 1
+    }
+  ],
+  "autoname": "hash",
+  "track_changes": 0,
+  "title_field": "bank_account"
+}

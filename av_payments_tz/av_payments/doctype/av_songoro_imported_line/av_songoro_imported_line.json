@@ -1,0 +1,151 @@
+{
+  "doctype": "DocType",
+  "name": "AV Songoro Imported Line",
+  "module": "AV Payments",
+  "engine": "InnoDB",
+  "allow_rename": 0,
+  "field_order": [
+    "source_key",
+    "company",
+    "bank_account",
+    "feed",
+    "run",
+    "fingerprint",
+    "reference",
+    "booking_date",
+    "bank_transaction",
+    "reconciliation_result",
+    "reconciliation_checked_at",
+    "voucher_type",
+    "voucher",
+    "matched_amount",
+    "matching_rule"
+  ],
+  "fields": [
+    {
+      "fieldname": "source_key",
+      "fieldtype": "Data",
+      "label": "Source Key",
+      "read_only": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "label": "Company",
+      "reqd": 1,
+      "options": "Company",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "bank_account",
+      "fieldtype": "Link",
+      "label": "Bank Account",
+      "reqd": 1,
+      "options": "Bank Account",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "feed",
+      "fieldtype": "Link",
+      "label": "Feed",
+      "reqd": 1,
+      "options": "AV Songoro Feed"
+    },
+    {
+      "fieldname": "run",
+      "fieldtype": "Link",
+      "label": "Run",
+      "reqd": 1,
+      "options": "AV Songoro Statement Run"
+    },
+    {
+      "fieldname": "fingerprint",
+      "fieldtype": "Data",
+      "label": "Fingerprint",
+      "read_only": 1
+    },
+    {
+      "fieldname": "reference",
+      "fieldtype": "Data",
+      "label": "Reference",
+      "read_only": 1
+    },
+    {
+      "fieldname": "booking_date",
+      "fieldtype": "Date",
+      "label": "Booking Date",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "bank_transaction",
+      "fieldtype": "Link",
+      "label": "Bank Transaction",
+      "read_only": 1,
+      "options": "Bank Transaction",
+      "unique": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "reconciliation_result",
+      "fieldtype": "Data",
+      "label": "Reconciliation Result",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "reconciliation_checked_at",
+      "fieldtype": "Datetime",
+      "label": "Reconciliation Checked At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "voucher_type",
+      "fieldtype": "Link",
+      "label": "Voucher Type",
+      "read_only": 1,
+      "options": "DocType"
+    },
+    {
+      "fieldname": "voucher",
+      "fieldtype": "Dynamic Link",
+      "label": "Voucher",
+      "read_only": 1,
+      "options": "voucher_type"
+    },
+    {
+      "fieldname": "matched_amount",
+      "fieldtype": "Currency",
+      "label": "Matched Amount",
+      "read_only": 1,
+      "precision": "2"
+    },
+    {
+      "fieldname": "matching_rule",
+      "fieldtype": "Data",
+      "label": "Matching Rule",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "AV Payments Administrator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Operator",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "AV Payments Auditor",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "autoname": "field:source_key",
+  "sort_field": "booking_date",
+  "sort_order": "DESC"
+}
