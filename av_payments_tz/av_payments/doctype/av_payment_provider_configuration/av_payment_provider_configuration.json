@@ -38,7 +38,21 @@
     "merchant_id",
     "selcom_api_host",
     "selcom_api_key",
-    "selcom_api_secret"
+    "selcom_api_secret",
+    "tanqr_section",
+    "tanqr_enabled",
+    "tanqr_merchant_section",
+    "tanqr_acquirer_id",
+    "tanqr_merchant_id",
+    "tanqr_mcc",
+    "tanqr_merchant_column",
+    "tanqr_merchant_name",
+    "tanqr_city",
+    "tanqr_postal_code",
+    "tanqr_settlement_section",
+    "tanqr_settlement_mode",
+    "tanqr_settlement_column",
+    "tanqr_sweep_bank_account"
   ],
   "fields": [
     {
@@ -255,6 +269,93 @@
       "fieldtype": "Password",
       "label": "Selcom API Secret",
       "depends_on": "eval:doc.provider == 'selcom'"
+    },
+    {
+      "fieldname": "tanqr_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "tanqr_enabled",
+      "fieldtype": "Check",
+      "label": "Enable TANQR",
+      "default": "0",
+      "description": "Requires an explicitly supported acquiring adapter."
+    },
+    {
+      "fieldname": "tanqr_merchant_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR Merchant Identity",
+      "collapsible": 0,
+      "depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_acquirer_id",
+      "fieldtype": "Data",
+      "label": "TIPS Acquirer ID",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_merchant_id",
+      "fieldtype": "Data",
+      "label": "TIPS Merchant ID",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_mcc",
+      "fieldtype": "Data",
+      "label": "Merchant Category Code",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_merchant_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "tanqr_merchant_name",
+      "fieldtype": "Data",
+      "label": "Registered Merchant Name",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_city",
+      "fieldtype": "Data",
+      "label": "Merchant City",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_postal_code",
+      "fieldtype": "Data",
+      "label": "Postal Code",
+      "mandatory_depends_on": "eval:doc.tanqr_enabled"
+    },
+    {
+      "fieldname": "tanqr_settlement_section",
+      "fieldtype": "Section Break",
+      "label": "TANQR Settlement",
+      "collapsible": 0,
+      "depends_on": "eval:doc.tanqr_enabled || doc.tanqr_settlement_mode == 'Merchant Sweep'"
+    },
+    {
+      "fieldname": "tanqr_settlement_mode",
+      "fieldtype": "Select",
+      "label": "Settlement Model",
+      "options": "Direct\nMerchant Sweep",
+      "default": "Direct",
+      "description": "For Merchant Sweep, the existing Bank Account must be the merchant collection account."
+    },
+    {
+      "fieldname": "tanqr_settlement_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "tanqr_sweep_bank_account",
+      "fieldtype": "Link",
+      "label": "Main Settlement Bank Account",
+      "options": "Bank Account",
+      "mandatory_depends_on": "eval:doc.tanqr_settlement_mode == 'Merchant Sweep'",
+      "depends_on": "eval:doc.tanqr_settlement_mode == 'Merchant Sweep'"
     }
   ],
   "permissions": [

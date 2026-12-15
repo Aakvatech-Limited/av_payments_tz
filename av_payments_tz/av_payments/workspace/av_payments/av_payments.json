@@ -153,6 +153,10 @@
       "label": "AV NMB Feeds Requiring Attention"
     },
     {
+      "number_card_name": "AV TANQR Pending",
+      "label": "AV TANQR Pending"
+    },
+    {
       "number_card_name": "AV Songoro Delayed Feeds",
       "label": "AV Songoro Delayed Feeds"
     }
@@ -169,6 +173,10 @@
     {
       "chart_name": "AV NMB Files by Status",
       "label": "AV NMB Files by Status"
+    },
+    {
+      "chart_name": "AV TANQR by Status",
+      "label": "AV TANQR by Status"
     },
     {
       "chart_name": "AV Songoro Runs by Status",
