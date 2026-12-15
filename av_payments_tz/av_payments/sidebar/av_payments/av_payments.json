@@ -60,6 +60,32 @@
     },
     {
       "type": "Section Break",
+      "label": "TCB Songoro Statements",
+      "collapsible": 1
+    },
+    {
+      "type": "Link",
+      "label": "Songoro Morning Summary",
+      "link_type": "Report",
+      "link_to": "AV Songoro Morning Summary",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Songoro Feeds",
+      "link_type": "DocType",
+      "link_to": "AV Songoro Feed",
+      "child": 1
+    },
+    {
+      "type": "Link",
+      "label": "Songoro Statement Runs",
+      "link_type": "DocType",
+      "link_to": "AV Songoro Statement Run",
+      "child": 1
+    },
+    {
+      "type": "Section Break",
       "label": "Exceptions and Audit",
       "collapsible": 1
     },

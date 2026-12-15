@@ -45,6 +45,9 @@ _company_records = (
     "AV NMB Statement File",
     "AV NMB Statement Receipt",
     "AV NMB Statement Line",
+    "AV Songoro Feed",
+    "AV Songoro Statement Run",
+    "AV Songoro Imported Line",
 )
 permission_query_conditions = dict.fromkeys(_company_records, "av_payments_tz.core.access.conditions")
 has_permission = dict.fromkeys(_company_records, "av_payments_tz.core.access.has_company_permission")
@@ -54,12 +57,17 @@ scheduler_events = {
         "*/5 * * * *": [
             "av_payments_tz.core.jobs.dispatch",
             "av_payments_tz.providers.nmb_statement.jobs.dispatch",
+            "av_payments_tz.providers.tcb_songoro.jobs.dispatch",
         ],
     },
     "daily": ["av_payments_tz.core.jobs.expire_and_redact"],
 }
 
 doc_events = {
+    "Bank Transaction": {
+        "before_submit": "av_payments_tz.providers.tcb_songoro.reconciliation.guard_native_allocation",
+        "before_update_after_submit": "av_payments_tz.providers.tcb_songoro.reconciliation.guard_native_allocation",
+    },
     "Payment Entry": {"on_cancel": "av_payments_tz.core.reconciliation.payment_entry_cancelled"},
     "Payment Request": {"before_cancel": "av_payments_tz.core.payment_request.guard_cancel"},
 }

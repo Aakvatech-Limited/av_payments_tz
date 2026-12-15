@@ -1,0 +1,12 @@
+{
+  "name": "AV Songoro Delayed Feeds",
+  "module": "AV Payments",
+  "doctype": "Number Card",
+  "label": "AV Songoro Delayed Feeds",
+  "type": "Custom",
+  "document_type": "AV Songoro Feed",
+  "method": "av_payments_tz.providers.tcb_songoro.analytics.stale_feeds",
+  "is_public": 1,
+  "is_standard": 1,
+  "show_percentage_stats": 0
+}
