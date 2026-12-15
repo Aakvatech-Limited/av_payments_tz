@@ -211,7 +211,7 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | ARCH-008 | Open | Common settlement batch/item model for gross collections, refunds, charges, net payouts, bank credits and adjustments; reconcile via ERPNext Bank Transaction; statement CSV/XLSX fallback with provenance, duplicate checks and control totals. Never infer payout from order status. |
 | ARCH-009 | Open | Migration and backward compatibility: preserve TCB records, references, attempt/event keys and existing receipts; test fresh install, upgrade and rollback strategy; no destructive automatic migration. |
 | ERP-001 | Implemented for TCB references; verification tracked below | Native inward Payment Request against Sales Invoice/Sales Order using standard amounts, company and currency; do not require optional gateway fields; link AV intent and expose instructions/hosted link with feature flag. |
-| ERP-002 | Partial — Selcom sandbox handoff | An authorized staff member can share an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Customer-facing payment status, callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md). |
+| ERP-002 | Partial — Selcom sandbox handoff and status | An authorized staff member can share or revoke an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Its customer page can request a coarse provider-verified sandbox status without exposing order or payer details and explicitly does not assert ERPNext settlement. Callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md) and ERP-002A below. |
 | ERP-003 | Open | Verified receipt via standard Payment Entry APIs; customer, company, account, currency and amount validated; lock posting and invoice allocation; partial payments/advances/unallocated receipts use supported ERPNext paths; no duplicate authorization callback. |
 | ERP-004 | Open | Customer reference aliases, lookup and validation for unsolicited C2B; explicit matching/review for unknown payer, stale invoice, overpayment and late receipt; no silent allocation. |
 | ERP-005 | Open | POS and customer portal integration where supported; POS confirmation independent of initiation; existing e-commerce app compatibility assessed, not assumed. |
@@ -558,3 +558,20 @@ Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TI
 
 - [BoT merchant payment customer experience circular, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Circulars/en/2023062016560668.pdf)
 - [BoT customer experience guideline, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2023062016582893.pdf)
+
+
+## 23. ERP-002A — Sandbox customer status and AV link revocation (2026-12-13)
+
+**Priority:** Phase 1 follow-up after the merged ERP-002 customer handoff.
+
+**Status:** Engineering complete in this batch; exact provider and Finance UAT remain open.
+
+**Scope:** Complete the safe customer-facing portion of the existing Selcom sandbox handoff without adding provider cancellation, callbacks, settlement posting or production enablement.
+
+- [x] **ERP-002A-01 — Customer status entry point:** Add an explicit status action to the existing signed-out sandbox checkout page. Keep the bearer token in the URL fragment and POST it only to the same-origin status method.
+- [x] **ERP-002A-02 — Safe provider verification:** Revalidate the current handoff, source amount, company, currency, configuration, approved destination and expiry before querying the provider. Return only waiting, completed, cancelled, rejected or unavailable customer states; expose no order reference, amount, payer or credentials.
+- [x] **ERP-002A-03 — No false settlement:** State explicitly that provider completion is not ERPNext settlement. Status checks create no Payment Entry, allocation, settlement evidence or transaction-state change.
+- [x] **ERP-002A-04 — Authorized AV revocation:** Let an authorized operator revoke the current AV customer link from Payment Request. Revocation is idempotent and does not claim or attempt provider-order cancellation.
+- [x] **ERP-002A-05 — Verification and handover:** Add guest, invalid/replaced/revoked token, role, expiry, source-change, provider-status and no-accounting regression coverage; update the sandbox checkout runbook. Source checks are complete. Disposable-site migration/flow, exact-head CI and rendered signed-out browser evidence are recorded on the implementation PR; keep it draft while any required evidence is pending.
+
+**Remaining ERP-002 gates:** Confirm the merchant's exact sandbox status semantics, callback authentication and cancellation contract; implement provider cancellation only from an approved contract; verify settlement independently; complete signed-out sandbox and Finance UAT. No production activation is authorized by this batch.

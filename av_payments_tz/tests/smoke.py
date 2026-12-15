@@ -102,7 +102,8 @@ def verify_upgrade():
     verify_legacy_evidence()
     legacy_checkout = frappe.get_doc(TRANSACTION, {"operation": CHECKOUT, "status": "Pending"})
     assert legacy_checkout.payment_request and legacy_checkout.checkout_expires_at
-    assert not legacy_checkout.checkout_handoff_digest
+    assert len(legacy_checkout.checkout_handoff_digest or "") == 64
+    int(legacy_checkout.checkout_handoff_digest, 16)
 
 
 def verify_legacy_evidence():
@@ -652,8 +653,32 @@ def verify_checkout_handoff(request, checkout, provider_url, operator):
             try:
                 with checks.assertRaises(frappe.PermissionError):
                     checkout_handoff.issue_link(request.name)
+                with checks.assertRaises(frappe.PermissionError):
+                    checkout_handoff.revoke_link(request.name)
                 assert not checkout_handoff.resolve_checkout(old_token)
                 assert not checkout_handoff.resolve_checkout("invalid-token")
+                with patch.object(
+                    Selcom,
+                    "send",
+                    return_value={
+                        "order_id": checkout.reference,
+                        "amount": "100",
+                        "payment_status": "COMPLETED",
+                    },
+                ) as status_request:
+                    result = customer_checkout_status(current_token)
+                status_request.assert_called_once()
+                assert result == {
+                    "state": "completed",
+                    "message": (
+                        "The payment provider reports that this sandbox order is completed. "
+                        "ERPNext settlement is not yet confirmed."
+                    ),
+                }
+                assert checkout.reference not in result["message"] and "100" not in result["message"]
+                with patch.object(Selcom, "send") as status_request:
+                    assert customer_checkout_status("invalid-token")["state"] == "unavailable"
+                status_request.assert_not_called()
                 response = redeem_checkout(current_token)
                 assert response.status_code == 303 and response.location == provider_url
                 assert response.headers["Cache-Control"] == "no-store"
@@ -662,6 +687,8 @@ def verify_checkout_handoff(request, checkout, provider_url, operator):
                 assert redeem_checkout(current_token, query_only=True).status_code == 404
                 with checks.assertRaises(frappe.PermissionError):
                     redeem_checkout(current_token, query_only=True, method="GET")
+                with checks.assertRaises(frappe.PermissionError):
+                    customer_checkout_status(current_token, method="GET")
             finally:
                 frappe.set_user("Administrator")
 
@@ -676,6 +703,11 @@ def verify_checkout_handoff(request, checkout, provider_url, operator):
         with patch("av_payments_tz.core.payment_request.now_datetime") as clock:
             clock.return_value = checkout.checkout_expires_at + timedelta(seconds=1)
             assert not checkout_handoff.resolve_checkout(current_token)
+        assert checkout_handoff.resolve_checkout(current_token) == provider_url
+        assert checkout_handoff.revoke_link(request.name)
+        assert not checkout_handoff.resolve_checkout(current_token)
+        assert customer_checkout_status(current_token)["state"] == "unavailable"
+        assert not checkout_handoff.revoke_link(request.name)
     finally:
         settings.reload()
         settings.enable_checkout_handoff = 0
@@ -696,6 +728,19 @@ def redeem_checkout(token, *, query_only=False, method="POST"):
             patch.object(frappe.local, "form_dict", frappe._dict(token=token), create=True),
         ):
             return execute_cmd("av_payments_tz.core.checkout_handoff.open_checkout")
+    finally:
+        builder.close()
+
+
+def customer_checkout_status(token, *, method="POST"):
+    builder = EnvironBuilder(method=method, data={"token": token})
+    try:
+        with (
+            patch.object(frappe.local, "request", Request(builder.get_environ()), create=True),
+            patch.object(frappe.local, "request_ip", "192.0.2.123", create=True),
+            patch.object(frappe.local, "form_dict", frappe._dict(token=token), create=True),
+        ):
+            return execute_cmd("av_payments_tz.core.checkout_handoff.checkout_status")
     finally:
         builder.close()
 
