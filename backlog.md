@@ -280,11 +280,29 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | QA-001 | Open | For every feature PR: business model, role/company isolation, Desktop/Dock/Sidebar/Workspace, Number Cards, Dashboard Charts/Sources and Dashboard coverage; reuse verified artifacts or add meaningful metrics. |
 | QA-002 | Open | Operational dashboard by provider/channel/company/currency: confirmed gross, pending, failures, unknown, unmatched, clearing aging, gross/net/fees, payout exceptions, outbound approval and batch status. Define dates, grain, deduplication, permissions and drilldowns. |
 | QA-003 | Open | Contract fixtures and negative tests for every enabled operation; concurrent callback/posting/retry, expired token, wrong amount/account, changed row, late success, partial and duplicate events, provider outage, permissions and migration. |
-| QA-004 | Open | Parse exact-head pyproject.toml; verify Frappe/ERPNext v16 dependency declarations, Python/Pilot compatibility, module/controller packaging, clean install, upgrade, CI and browser navigation. Apply frappe-maintenance rules and document enrollment. |
+| QA-004 | Partial — exact-head packaging gate implemented | Parse exact-head pyproject.toml; verify Frappe/ERPNext v16 dependency declarations, Python/Pilot compatibility, module/controller packaging, clean install, upgrade, CI and browser navigation. Apply frappe-maintenance rules and document enrollment. |
 | QA-005 | Open | Provider onboarding runbooks, operator manuals with screenshots, accounting examples, support escalation and reconciliation SOP; update documentation with each feature. |
 | QA-006 | Open | Production promotion only after provider and accounting sign-off, sandbox and controlled live tests, verified reconciliation totals, rollback and emergency disable. Start all new financial capabilities disabled. |
 
 Execution order: TCB stabilization and architecture → Selcom and AzamPay inbound adapters → native Payment Request/checkout and reconciliation → settlement controls → outbound approval and disbursements → direct MNO/bank adapters → optional BWH interoperability. Each requirement row records its implementation status. Existing TCB checkmarks are retained as historical evidence. Production capabilities require the verification and approval in QA-006.
+
+### QA-004A — Exact-head Frappe v16 packaging gate (2026-12-12)
+
+**Status:** Engineering complete; GitHub workflow and disposable-site CI evidence are recorded in the
+implementation PR. Pilot runtime validation and rendered browser navigation remain under QA-004.
+
+- [x] **QA-004A-01:** Check out and verify the exact pull-request head before packaging tests.
+- [x] **QA-004A-02:** Parse the root TOML and enforce the Frappe v16 range, valid dependency
+  specifiers, literal ERPNext `required_apps`, implicit Frappe hooks behavior, and both ordered v16
+  patch phases.
+- [x] **QA-004A-03:** Audit tracked module packages, all JSON exports, and every standard DocType
+  controller and expected class.
+- [x] **QA-004A-04:** Build the wheel and verify that tracked Python and Frappe data files are
+  packaged. Keep the existing clean-install, base-to-head migration, smoke-flow, and uninstall job as
+  separate site evidence.
+- [x] **QA-004A-05:** Document the local commands and confirm this repository remains outside the
+  central CI enrollment list. The repository packaging workflow is the enforcement point for this
+  batch.
 
 ### Batch 1A implementation evidence (2026-12-05)
 
