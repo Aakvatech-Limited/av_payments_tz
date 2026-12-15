@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Sandbox Checkout</title>
+    <script defer src="/assets/av_payments_tz/js/checkout_handoff.js"></script>
+</head>
+<body>
+    <main>
+        <h1>Sandbox Checkout</h1>
+        <p id="checkout-status">Checkout link unavailable. Ask the sender for a current link.</p>
+        <form method="post" action="/api/method/av_payments_tz.core.checkout_handoff.open_checkout">
+            <input type="hidden" name="csrf_token" value="{{ checkout_csrf_token | e }}">
+            <input type="hidden" name="token" id="checkout-token">
+            <button type="submit" id="checkout-continue" disabled>Continue to sandbox checkout</button>
+        </form>
+    </main>
+</body>
+</html>

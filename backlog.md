@@ -211,7 +211,7 @@ This section supersedes earlier TCB-only scope restrictions, not completed TCB e
 | ARCH-008 | Open | Common settlement batch/item model for gross collections, refunds, charges, net payouts, bank credits and adjustments; reconcile via ERPNext Bank Transaction; statement CSV/XLSX fallback with provenance, duplicate checks and control totals. Never infer payout from order status. |
 | ARCH-009 | Open | Migration and backward compatibility: preserve TCB records, references, attempt/event keys and existing receipts; test fresh install, upgrade and rollback strategy; no destructive automatic migration. |
 | ERP-001 | Implemented for TCB references; verification tracked below | Native inward Payment Request against Sales Invoice/Sales Order using standard amounts, company and currency; do not require optional gateway fields; link AV intent and expose instructions/hosted link with feature flag. |
-| ERP-002 | Open | Secure payment link/portal with opaque expiring token, server-derived payable amount, allowed redirects and status display; provider hosts sensitive checkout; no custom card collection or customer PIN storage. |
+| ERP-002 | Partial — Selcom sandbox handoff | An authorized staff member can share an opaque link to a current sandbox order. Opening the link rechecks the Payment Request and source amount, company and currency, order expiry, and provider destination. Customer-facing payment status, callback verification, provider cancellation, settlement and live UAT remain open. See the [sandbox checkout runbook](docs/sandbox-checkout.md). |
 | ERP-003 | Open | Verified receipt via standard Payment Entry APIs; customer, company, account, currency and amount validated; lock posting and invoice allocation; partial payments/advances/unallocated receipts use supported ERPNext paths; no duplicate authorization callback. |
 | ERP-004 | Open | Customer reference aliases, lookup and validation for unsolicited C2B; explicit matching/review for unknown payer, stale invoice, overpayment and late receipt; no silent allocation. |
 | ERP-005 | Open | POS and customer portal integration where supported; POS confirmation independent of initiation; existing e-commerce app compatibility assessed, not assumed. |
@@ -308,6 +308,10 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 - **SEL-001 / SEL-004:** [Selcom's authentication and checkout reference](https://developers.selcommobile.com/) specifies timestamped, ordered request signing. Its minimal checkout examples differ in listed signed fields and payload field names. Confirm the merchant's signing algorithm, exact fields, approved hosts and callback verification before activating an adapter.
 - **AZA-001 / AZA-006:** [AzamPay's official developer overview](https://azampay.com/developers) confirms sandbox and collection services. Obtain the Tanzania merchant endpoint schemas, callback authentication and settlement export layout to implement and verify against that contract.
 
+### TCB CMS callback integrity
+
+- **ARCH-006 / QA-003:** The existing TCB callback rejects duplicate JSON keys, non-finite numbers and invalid or out-of-range timestamps before recording evidence. New events recognize retries of the same instant across timezone offsets. Changed evidence still conflicts, and pre-existing fingerprints remain valid for exact replays. Python 3.14 regression tests exercise strict decoding, evidence-field changes and legacy compatibility. The normal callback handler is covered by the disposable-site CI smoke test. Keep both broader IDs open. Installed-site results, approved forwarding and bank/Finance UAT are pending at publication.
+
 ### Native ERPNext collection requests
 
 - **ERP-001:** Enable **Native Payment Requests** in **AV Payments Settings**. An AV Payments Administrator or Operator with read access to the company, Payment Request and source can queue one reference per submitted inward Payment Request. The original ERPNext Sales Invoice or Sales Order supplies the customer, currency and available amount. Use a Payment Request without a payment gateway, then enter the payer's mobile number in **Queue AV Payment Reference**. The form offers **Open AV Collection** and **Show AV Payment Instructions** after the bank accepts the reference. Browser testing under both roles and live TCB UAT remain open.
@@ -322,7 +326,7 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 | --- | --- | --- |
 | SEL-001 / SEL-004 | Disabled Selcom registry entry, sandbox merchant mapping and encrypted credentials, HS256 signing, minimal TZS checkout, and authenticated order status enquiry. | Confirm the merchant's signing fields, test hosts, credentials, entitlements, and checkout/cancellation and reconciliation contract. |
 | AZA-001 | Disabled AzamPay registry entry and company/environment merchant mapping. Activation is rejected while the adapter is unavailable. | Obtain the approved Tanzania checkout and payout specifications, test credentials, webhook verification details and settlement feed. |
-| ERP-002 | Opt-in sandbox link for a native inward Payment Request. The AV worker rechecks the payable amount before creating the order, then stores the provider URL encrypted. Staff can open the link while it is valid. The checkout status enquiry leaves payment and accounting unchanged. | Public tokenized handoff, callbacks, provider cancellation and settlement evidence, and live checkout UAT. |
+| ERP-002 | Opt-in sandbox order for a native inward Payment Request. The AV worker rechecks the payable amount before creating the order, then stores the provider URL encrypted. Staff can open the order or issue an expiring customer link. The checkout status enquiry leaves payment and accounting unchanged. | Customer-facing payment status, callbacks, provider cancellation, settlement evidence and live checkout UAT. |
 | OUT-001 / OUT-002 | A submitted outward Payment Request against an unpaid Purchase Invoice can produce a single supplier disbursement instruction. An independent payments administrator rechecks the merchant-independent invoice, beneficiary and amount before approving. | Provider-specific submission, cash and user limits, provider status recovery, reversals, and purchase-order advances and Payment Orders. |
 
 **Selcom sandbox setup.** Set the site configuration lists `selcom_sandbox_api_hosts` and `selcom_sandbox_checkout_hosts` to the exact provider-approved hostnames for that environment. Enter the provider-issued merchant ID and encrypted API key and secret under **Provider Configurations**, set **Initiate Checkout** as the operation, and opt into **Enable Sandbox Hosted Checkout** and **Enable Native Payment Requests**. A staff member can queue checkout from a submitted inward Payment Request after setting its payer email. Selcom Checkout Minimal supports non-card checkout and returns a provider-hosted URL. Confirm the result and how to void an order on the sandbox merchant profile before roll-out. [Selcom API reference](https://developers.selcommobile.com/)
@@ -358,7 +362,7 @@ Execution order: TCB stabilization and architecture → Selcom and AzamPay inbou
 ## 20. TCB-STMT — TCB Songoro bank statements and ERPNext reconciliation
 
 **Priority:** 0  
-**Status:** Open for engineering. Internal testing, live bank verification and production activation are pending.  
+**Status:** Engineering implementation is available for review. Internal testing, live bank verification and production activation are pending. See the [Songoro setup and verification guide](docs/tcb-songoro-statements.md).
 **Scheduled backlog eligibility:** Priority 0. Select the Songoro engineering work as one coordinated batch for one PR against `version-16-hotfix`. Include tasks `TCB-STMT-004`–`TCB-STMT-011` and `TCB-STMT-013`–`TCB-STMT-015`. Implement against the documented contract, run automated fixture and available disposable-site checks, and open the PR with the remaining verification recorded. After the PR opens, use `TCB-STMT-012` for internal testing and the controlled pilot. Track bank confirmations separately under `TCB-STMT-001`–`TCB-STMT-003` and production activation under `TCB-STMT-016`. Bank-dependent checks and production approval remain open when access or evidence is pending.
 
 **Pilot:** One TCB Company Bank Account. Start with manual preview and approval, then verify the account's configured pull schedule, automatic import and exact-match reconciliation before production activation.
@@ -503,3 +507,36 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 
 **PR #15 follow-up:** Added validated PNG renderer, disabled-by-default configuration switch, immutable transaction payload/timestamp, permission-checked Sales Invoice / Payment Request / AV Payment Transaction actions, authenticated print helper and renderer/adapter fixture tests. TANQR-03 remains partial for POS checkout, customer portal and installed verification. TANQR-02 remains partial for merchant-specific configuration; TANQR-04/05 acquiring adapters await authoritative contracts; TANQR-06 reuses the existing collection lifecycle but integration regression tests remain open; TANQR-07 QR analytics and installed first-use remain open; TANQR-08 tests added but execution evidence pending. Do not mark the batch complete.
+
+## 22. Merchant customer experience and extended settlement research — TANQR-CX-01 (2026-12-12)
+
+**Priority:** Deferred / unprioritized (not P0).
+**Status:** ON HOLD — research candidate only; explicitly NOT approved for engineering.
+**Automation exclusion:** Do not select this batch or any of TANQR-09–19 in scheduled or unattended backlog processing, irrespective of priority, available capacity, or completion of other batches. Do not implement, create engineering PRs, or incorporate this scope into PR #15 until the owner explicitly authorizes this batch. This hold applies to the new scope below only; it does not suspend previously approved TANQR-CORE-01 (TANQR-01–08), existing merchant settlement engineering, or independently approved bank statement batches.
+
+### Reason for deferral
+
+Early-stage requirement based on the 2023 customer experience guideline. Current applicability, provider implementation and adoption of USSD versus mobile apps must be revalidated; do not assume USSD is universally discontinued or that 2023 requirements have been superseded. Prefer interoperable QR and current provider-supported channels. No new development or research execution is authorized at this stage.
+
+### Candidate requirements (all deferred)
+
+- [ ] **TANQR-09:** Merchant alias / Lipa Namba configuration, distinct from merchant ID.
+- [ ] **TANQR-10:** QR and optional USSD payment instructions on Sales Invoice and Payment Request, only where currently supported.
+- [ ] **TANQR-11:** Common merchant identity lookup capability using documented provider interfaces.
+- [ ] **TANQR-12:** Merchant identity verification and mismatch handling.
+- [ ] **TANQR-13:** Distinguish customer fees from merchant fees and invoice amounts.
+- [ ] **TANQR-14:** Identify and reconcile manual Lipa Namba receipts only when reliable reference evidence exists.
+- [ ] **TANQR-15:** English and Swahili payment instructions.
+- [ ] **TANQR-16:** Extended cross-provider customer-journey interoperability testing.
+- [ ] **TANQR-17:** Extended merchant statement retrieval and scheduling; reuse independently approved statement work, no duplicate implementation.
+- [ ] **TANQR-18:** Extended merchant account sweep and fee reconciliation; reuse existing settlement work and avoid duplicate receipts.
+- [ ] **TANQR-19:** Unidentified merchant receipts and exception management.
+
+### Release from hold (requires explicit owner approval)
+
+Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TIPS API Integration Guide, TIPS Operation Guide and implementation plan. Confirm actual TCB/NMB support, payment channel usage, merchant alias/reference semantics and business demand. Reconcile overlapping requirements against existing batches, remove obsolete or redundant candidates, assign priorities and obtain explicit owner approval before any engineering.
+
+### References
+
+- [BoT merchant payment customer experience circular, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Circulars/en/2023062016560668.pdf)
+- [BoT customer experience guideline, June 2023](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2023062016582893.pdf)

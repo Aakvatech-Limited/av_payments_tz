@@ -22,6 +22,9 @@
     },
     {
       "card": "AV TANQR Pending"
+    },
+    {
+      "card": "AV Songoro Delayed Feeds"
     }
   ],
   "charts": [
@@ -39,6 +42,10 @@
     },
     {
       "chart": "AV TANQR by Status",
+      "width": "Half"
+    },
+    {
+      "chart": "AV Songoro Runs by Status",
       "width": "Half"
     }
   ]

@@ -92,6 +92,24 @@ frappe.ui.form.on("Payment Request", {
 				}));
 				dialog.show();
 			});
+			if (message.can_share_checkout) {
+				frm.add_custom_button(__("Create Sandbox Customer Link"), async () => {
+					const { message: url } = await frappe.call(
+						"av_payments_tz.core.checkout_handoff.issue_link", { name }
+					);
+					const dialog = new frappe.ui.Dialog({
+						title: __("Sandbox Customer Link"),
+						fields: [{ fieldname: "link", fieldtype: "Data", read_only: 1 }],
+						primary_action_label: __("Copy"),
+						primary_action: async () => {
+							await navigator.clipboard.writeText(url);
+							dialog.hide();
+						},
+					});
+					dialog.show();
+					dialog.set_value("link", url);
+				});
+			}
 		}
 		if (collection.hosted_checkout && ["Pending", "Review"].includes(collection.status)) {
 			frm.add_custom_button(__("Check Sandbox Order Status"), async () => {

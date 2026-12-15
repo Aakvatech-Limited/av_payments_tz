@@ -1,0 +1,20 @@
+{
+  "name": "AV Songoro Morning Summary",
+  "module": "AV Payments",
+  "doctype": "Report",
+  "report_name": "AV Songoro Morning Summary",
+  "report_type": "Script Report",
+  "ref_doctype": "AV Songoro Feed",
+  "is_standard": "Yes",
+  "roles": [
+    {
+      "role": "AV Payments Administrator"
+    },
+    {
+      "role": "AV Payments Operator"
+    },
+    {
+      "role": "AV Payments Auditor"
+    }
+  ]
+}

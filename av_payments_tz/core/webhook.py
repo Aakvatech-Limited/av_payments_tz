@@ -3,14 +3,14 @@
 import hmac
 import json
 from datetime import datetime
-from decimal import Decimal
-from hashlib import sha256
+from decimal import InvalidOperation
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.utils import get_datetime, get_system_timezone, now_datetime
 from werkzeug.wrappers import Response
 
+from av_payments_tz.core import notification_payload
 from av_payments_tz.core.api import new_document
 from av_payments_tz.core.configuration import CONFIG, EVENT, TRANSACTION, active_adapter, settings_for_work
 from av_payments_tz.core.contracts import CREATE, ProviderError
@@ -59,8 +59,13 @@ def notification(configuration=None):
     if len(raw) > MAX_NOTIFICATION_SIZE:
         return reply({"error": "Notification too large"}, 413)
     try:
-        event = adapter.parse_notification(json.loads(raw, parse_float=Decimal))
-    except ValueError, RecursionError, ProviderError:
+        event = adapter.parse_notification(notification_payload.decode(raw))
+        instant = datetime.fromisoformat(event.received_at)
+        received_at = instant.astimezone(ZoneInfo(get_system_timezone())).replace(tzinfo=None)
+        if received_at.year < 1000:
+            raise ValueError("Notification timestamp is outside the database date range")
+        digest = notification_payload.fingerprint(event, instant)
+    except ValueError, OverflowError, RecursionError, InvalidOperation, ProviderError:
         return reply({"error": "Invalid notification"}, 400)
     if not adapter.matches_account(event.account) or config.currency != event.currency:
         return reply({"error": "Invalid collection account or currency"}, 400)
@@ -68,7 +73,6 @@ def notification(configuration=None):
     docname = frappe.db.get_value(TRANSACTION, {"provider_reference_key": key(config.name, event.reference)})
     doc = frappe.get_doc(TRANSACTION, docname, for_update=True) if docname else None
     event_key = key(config.name, event.external_id)
-    digest = sha256(repr(event).encode()).hexdigest()
     frappe.db.savepoint("payment_event")
     try:
         new_document(
@@ -81,9 +85,7 @@ def notification(configuration=None):
             bank_transaction_id=event.external_id,
             amount=str(event.amount),
             currency=event.currency,
-            received_at=datetime.fromisoformat(event.received_at)
-            .astimezone(ZoneInfo(get_system_timezone()))
-            .replace(tzinfo=None),
+            received_at=received_at,
             payload_digest=digest,
             outcome="Awaiting Bank Reconciliation" if doc else "Unknown Reference",
         )
@@ -92,7 +94,7 @@ def notification(configuration=None):
         saved = frappe.db.get_value(
             EVENT, event_key, ["payload_digest", "transaction"], as_dict=True, for_update=True
         )
-        if not saved or saved.payload_digest != digest:
+        if not saved or not notification_payload.matches_fingerprint(saved.payload_digest, digest, event):
             return reply({"error": "Conflicting notification"}, 409)
         doc = saved.transaction
     return reply(adapter.notification_ack(bool(doc)))
