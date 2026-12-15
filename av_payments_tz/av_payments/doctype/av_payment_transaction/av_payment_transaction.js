@@ -10,6 +10,17 @@ frappe.ui.form.on("AV Payment Transaction", {
 			});
 		}
 		if (frm.doc.status === "Succeeded" && !frm.doc.payment_entry) {
+			if (frm.doc.reconciliation_status === "Reconciled"
+				&& frm.doc.provider_verification_status === "Verified"
+				&& frm.doc.accounting_status === "Unposted"
+				&& (frm.doc.sales_invoice || frm.doc.sales_order)) {
+				frm.add_custom_button(__("Prepare Draft Payment Entry"), () => {
+					frappe.model.open_mapped_doc({
+						method: "av_payments_tz.core.api.prepare_payment_entry",
+						frm,
+					});
+				});
+			}
 			frm.add_custom_button(__("Link Submitted Payment Entry"), () => {
 				frappe.prompt({
 					fieldname: "payment_entry", fieldtype: "Link", options: "Payment Entry",

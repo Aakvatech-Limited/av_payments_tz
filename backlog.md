@@ -575,3 +575,20 @@ Revalidate the current BoT guideline and applicable TANQR-TIPS Message Guide, TI
 - [x] **ERP-002A-05 — Verification and handover:** Add guest, invalid/replaced/revoked token, role, expiry, source-change, provider-status and no-accounting regression coverage; update the sandbox checkout runbook. Source checks are complete. Disposable-site migration/flow, exact-head CI and rendered signed-out browser evidence are recorded on the implementation PR; keep it draft while any required evidence is pending.
 
 **Remaining ERP-002 gates:** Confirm the merchant's exact sandbox status semantics, callback authentication and cancellation contract; implement provider cancellation only from an approved contract; verify settlement independently; complete signed-out sandbox and Finance UAT. No production activation is authorized by this batch.
+
+## 24. ERP-003A — Finance-reviewed draft receipt preparation (2026-12-14)
+
+**Priority:** Phase 1 accounting control after provider verification and reconciliation.
+
+**Status:** Engineering complete in this batch; rendered role checks, live bank evidence and Finance UAT remain open.
+
+**Scope:** Prepare an exact ERPNext Payment Entry draft from an existing verified collection without automatically saving, submitting, linking or posting it.
+
+- [x] **ERP-003A-01 — Eligibility and locking:** Restrict preparation to authorized inbound transactions that are Succeeded, Reconciled, provider-Verified, unposted and linked to one submitted Sales Invoice or Sales Order. Lock the transaction and source during preparation and reject unresolved settlement exceptions.
+- [x] **ERP-003A-02 — Standard ERPNext mapper:** Use ERPNext v16 `get_payment_entry` with the verified settled amount and configured company bank ledger. Revalidate company, customer, currency, Mode of Payment, source allocation, Payment Request and matched settlement date.
+- [x] **ERP-003A-03 — Finance-controlled posting:** Return an unsaved Payment Entry with the provider reference and source allocation. Do not insert, submit, link, post GL entries or change AV accounting status. Keep the existing submitted-entry linking control as a separate action.
+- [x] **ERP-003A-04 — Invoice and advance coverage:** Support one linked Sales Invoice receipt and one linked Sales Order advance through their native Payment Requests. Reject source-less collections rather than guessing a customer or allocation.
+- [x] **ERP-003A-05 — Roles and company isolation:** Require the AV Payments Administrator/Operator role, company access, source read access and ERPNext Payment Entry create permission. Navigation does not grant accounting permissions.
+- [x] **ERP-003A-06 — Entry point, verification and onboarding:** Add **Prepare Draft Payment Entry** to the existing AV Payment Transaction form, update the TCB CMS runbook and cover permissions, changed amounts, invoice/advance mapping, no database write and existing manual link/cancel regressions. Exact-head CI and migration evidence are recorded on the implementation PR; keep it draft while required rendered or live evidence is pending.
+
+**Remaining ERP-003 gates:** Multi-source and partial allocation, customer advances without a Sales Order, unidentified/unallocated receipts, automated submission/posting, callback authorization, foreign party-account currencies, live provider evidence and Finance accounting sign-off remain open. No production activation is authorized by this batch.

@@ -375,6 +375,110 @@ def link_payment_entry(name, payment_entry):
 
 
 @frappe.whitelist(methods=["POST"])
+def prepare_payment_entry(source_name, target_doc=None):
+    """Return an unsaved ERPNext receipt for a verified collection source."""
+    from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+    doc = load_for_action(TRANSACTION, source_name)
+    if (
+        doc.direction != "Inbound"
+        or doc.status != "Succeeded"
+        or doc.reconciliation_status != "Reconciled"
+        or doc.provider_verification_status != "Verified"
+        or doc.accounting_status != "Unposted"
+        or doc.payment_entry
+    ):
+        frappe.throw("Prepare a receipt only for a verified, reconciled collection without a Payment Entry.")
+    if frappe.db.exists(
+        ITEM,
+        {
+            "transaction": doc.name,
+            "outcome": ["!=", "Matched"],
+            "reviewed_at": ["is", "not set"],
+        },
+    ):
+        frappe.throw("Resolve settlement exceptions before preparing a Payment Entry.")
+
+    source_doctype = "Sales Invoice" if doc.sales_invoice else "Sales Order" if doc.sales_order else None
+    source_name = doc.sales_invoice or doc.sales_order
+    if not source_doctype or not source_name:
+        frappe.throw("A linked Sales Invoice or Sales Order is required to prepare a Payment Entry.")
+    source = frappe.get_doc(source_doctype, source_name, for_update=True)
+    source.check_permission("read")
+    settled_amount = money(doc.settled_amount)
+    if source.docstatus != 1 or source.company != doc.company or source.currency != doc.currency:
+        frappe.throw("The collection source no longer matches its company, customer or currency.")
+
+    payment_request = frappe.get_doc("Payment Request", doc.payment_request) if doc.payment_request else None
+    if payment_request:
+        payment_request.check_permission("read")
+        if (
+            payment_request.docstatus != 1
+            or payment_request.payment_request_type != "Inward"
+            or payment_request.party_type != "Customer"
+            or payment_request.reference_doctype != source_doctype
+            or payment_request.reference_name != source.name
+            or payment_request.company != doc.company
+            or payment_request.currency != doc.currency
+            or payment_request.party != source.customer
+            or money(payment_request.outstanding_amount) != settled_amount
+        ):
+            frappe.throw("The linked Payment Request no longer matches the verified collection.")
+
+    cfg = frappe.get_doc(CONFIG, doc.configuration)
+    bank_ledger = frappe.db.get_value("Bank Account", cfg.bank_account, "account")
+    if not bank_ledger:
+        frappe.throw("Configure a company Bank Account before preparing a Payment Entry.")
+    settlements = frappe.get_all(
+        ITEM,
+        filters={"transaction": doc.name, "outcome": "Matched"},
+        fields=["settled_on"],
+        order_by="settled_on desc",
+        limit=1,
+    )
+    if not settlements:
+        frappe.throw("Matched settlement evidence is required before preparing a Payment Entry.")
+
+    entry = get_payment_entry(
+        source_doctype,
+        source.name,
+        party_amount=settled_amount,
+        bank_account=bank_ledger,
+        bank_amount=settled_amount,
+        reference_date=settlements[0].settled_on,
+        created_from_payment_request=bool(payment_request),
+    )
+    entry.mode_of_payment = cfg.mode_of_payment
+    entry.reference_no = doc.reference
+    entry.reference_date = settlements[0].settled_on
+    entry.remarks = (
+        f"Prepared from AV Payment Transaction {doc.name}. "
+        "Verify, save and submit this receipt before linking it to the collection."
+    )
+    if payment_request:
+        for reference in entry.references:
+            reference.payment_request = payment_request.name
+
+    if (
+        entry.company != doc.company
+        or entry.payment_type != "Receive"
+        or entry.party_type != "Customer"
+        or entry.party != source.customer
+        or entry.paid_to != bank_ledger
+        or entry.paid_to_account_currency != doc.currency
+        or entry.mode_of_payment != cfg.mode_of_payment
+        or money(entry.received_amount) != settled_amount
+        or len(entry.references) != 1
+        or entry.references[0].reference_doctype != source_doctype
+        or entry.references[0].reference_name != source.name
+        or money(entry.references[0].allocated_amount) != settled_amount
+        or (payment_request and entry.references[0].payment_request != payment_request.name)
+    ):
+        frappe.throw("ERPNext could not prepare a receipt that exactly matches this collection.")
+    return entry
+
+
+@frappe.whitelist(methods=["POST"])
 def resolve_settlement_exception(name, resolution):
     item = load_for_action(ITEM, name, roles=(ADMIN,))
     if item.outcome == "Matched" or item.reviewed_at:
