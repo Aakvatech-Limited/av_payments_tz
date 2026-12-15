@@ -29,8 +29,9 @@ def match_sweep(debit, credit, *, merchant_account, settlement_account):
         return False
     if debit["company"] != credit["company"] or debit["currency"] != credit["currency"]:
         return False
-    if merchant_account == settlement_account or (
-        debit["account"], credit["account"]
-    ) != (merchant_account, settlement_account):
+    if merchant_account == settlement_account or (debit["account"], credit["account"]) != (
+        merchant_account,
+        settlement_account,
+    ):
         return False
     return money(debit["amount"]) == money(credit["amount"])

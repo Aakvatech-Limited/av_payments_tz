@@ -6,15 +6,19 @@ TCB CMS reference registration does not establish TANQR acquiring authorization.
 
 No accounting is performed by QR generation. Existing verified settlement and Payment Entry controls remain unchanged.
 
-## Outstanding engineering and onboarding
+## Current engineering boundary
 
-Add scoped configuration, transactional immutable snapshots, approved provider adapter implementations, rendering and authorized ERPNext document actions, cancellation/expiry and amount rechecks, role-safe analytics and installed first-use tests. Do not enable production before bank acceptance. Run contract tests and disposable-site install/upgrade on Python 3.14 and Frappe/ERPNext v16.
+The app now has company/provider/environment-scoped TANQR settings, immutable transaction snapshots, PNG rendering, authorized Sales Invoice / Payment Request / AV Payment Transaction actions, cancellation/expiry/amount rechecks, and permission-filtered operational analytics. The exact first-use flow is exercised on a disposable Frappe/ERPNext v16 site with a simulated acquiring adapter. No production adapter advertises TANQR and no bank-specific identifiers are shipped.
+
+Still required before live use: bank-approved merchant/acquirer identifiers and tag mappings, provider adapter implementation, approved positive vectors, compatible-app scanning, sandbox settlement, Finance UAT and explicit production approval. POS Invoice and customer portal flows remain open because their collection and ownership contracts are not yet defined.
 
 ## Desk and print setup
 
-Install or migrate on Frappe/ERPNext v16 with Python 3.14 and the declared QR rendering dependency. Assign AV Payments Administrator or Operator and company grants. A provider must advertise Generate TANQR and implement the approved instructions contract before enabling TANQR on its existing configuration. No production adapter currently does so. Use a simulated adapter in isolated tests only.
+Install or migrate on Frappe/ERPNext v16 with Python 3.14 and the declared QR rendering dependency. Assign AV Payments Administrator or Operator plus the required Company User Permission. Users opening TANQR from a Payment Request or Sales Invoice also need the standard ERPNext role that grants read access to that source, such as Accounts User. Configure the existing provider route and company Bank Account first. TANQR starts disabled. A provider must advertise **Generate TANQR** and implement the approved instructions contract before an administrator can enable TANQR and enter the bank-issued acquirer ID, merchant ID, MCC, registered name, city and postal code. No production adapter currently does so; use a simulated adapter only on disposable test sites.
 
 For a submitted Sales Invoice or inward Payment Request, first obtain an existing pending exact-amount AV collection. Click AV Payments > Show TANQR on the source or transaction. The first successful generation stores an immutable payload and generation timestamp on the transaction; subsequent displays reuse it. The server rechecks source permissions, company, amount, status, expiry and route before rendering. No new payment reference or accounting entry is created. If a reference is cancelled or paid, discard previously printed copies; printed codes cannot be recalled.
+
+The AV Payments Workspace and Operations Dashboard show **AV TANQR Pending** and **AV TANQR by Status**. The card counts generated snapshots still awaiting provider confirmation. The chart groups snapshots generated in the last 30 days by the current transaction status, using `tanqr_generated_at` as its date basis. Both use normal AV Payment Transaction permissions and Company User Permissions; they are operational indicators, not proof of settlement.
 
 For an authenticated print format, use:
 
@@ -25,4 +29,4 @@ For an authenticated print format, use:
 
 This reads an existing snapshot only. Guest access is deliberately disabled; customer portal ownership and POS Invoice collection lifecycle are not implemented. Existing submitted POS invoices normally have no collectible outstanding amount; a dedicated pre-payment checkout contract is needed rather than fabricating receivables.
 
-The enablement switch is the only new configuration input so far. Merchant mapping remains in the provider contract, not in arbitrary administrator-entered identifiers. No bank-specific acquiring calls have been invented. Existing payment transaction navigation and status-based analytics are reused at source level; QR-specific cards and charts and live role/first-use verification remain pending.
+To disable safely, clear **Enable TANQR** on the provider configuration. Existing snapshots remain immutable for audit but the Desk action and print helper stop returning the QR. This does not cancel a provider reference or invalidate printed copies; follow the provider's approved cancellation process when available. Review the pending card and status chart for stale snapshots, and use the normal collection reconciliation and Payment Entry controls for verified settlement.

@@ -34,12 +34,12 @@ def parse(value):
         if not numeric(tag, 2) or not numeric(length, 2):
             raise ValueError("invalid_header")
         size = int(length)
-        item = value[4:4 + size]
+        item = value[4 : 4 + size]
         if tag in fields or len(item) != size:
             raise ValueError("duplicate_or_truncated")
         tlv(tag, item)
         fields[tag] = item
-        value = value[4 + size:]
+        value = value[4 + size :]
     return fields
 
 
@@ -69,9 +69,7 @@ class Merchant:
             or not numeric(self.mcc, 4)
         ):
             raise ValueError("invalid_merchant_identifier")
-        for tag, value, limit in (
-            ("59", self.name, 25), ("60", self.city, 15), ("61", self.postal_code, 10)
-        ):
+        for tag, value, limit in (("59", self.name, 25), ("60", self.city, 15), ("61", self.postal_code, 10)):
             tlv(tag, value)
             if len(value) > limit or not value.strip():
                 raise ValueError("invalid_merchant_text")

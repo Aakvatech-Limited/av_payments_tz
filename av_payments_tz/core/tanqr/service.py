@@ -25,7 +25,10 @@ def issue(adapter, transaction):
         payload = provider_payload or encode(merchant, expected_amount, dynamic=True, reference=reference)
         actual_merchant, amount, dynamic, actual_reference = decode(payload)
         if (actual_merchant, amount, dynamic, actual_reference) != (
-            merchant, expected_amount, True, reference
+            merchant,
+            expected_amount,
+            True,
+            reference,
         ):
             raise ValueError("payload_mismatch")
     except ValueError:
