@@ -37,4 +37,4 @@ bench --site <disposable-site> set-config allow_tests 1 --parse
 bench --site <disposable-site> execute av_payments_tz.tests.songoro_smoke.verify_statement_flow
 ```
 
-The smoke workflow creates test companies, Bank Accounts and vouchers. For the controlled pilot, repeat the first-use walkthrough with a Finance operator, then verify the scheduled pull and morning summary on the actual worker and compare the results against a bank-issued statement.
+The smoke workflow creates test companies, Bank Accounts and vouchers. Its approval recovery case injects a failure after the worker writes the bank transaction and source evidence. It checks that the writes roll back, the same preview can be approved again, and replaying an overlapping window adds no rows. The Morning Summary case checks **Awaiting feed** before the cutoff, **Delayed** at the cutoff, and **Current** after an explicit empty statement closes the gap. For the controlled pilot, repeat the first-use walkthrough with a Finance operator, then verify the scheduled pull and morning summary on the actual worker and compare the results against a bank-issued statement.

@@ -159,6 +159,89 @@ def verify_statement_flow():
         assert frappe.db.exists(doctype, name), f"Missing {doctype}: {name}"
     dashboard = frappe.get_doc("Dashboard", "AV Payment Operations")
     assert "AV Songoro Runs by Status" in {row.chart for row in dashboard.charts}
+    verify_action_recovery(first, yesterday)
+
+
+def verify_action_recovery(first, yesterday):
+    """Follow the Desk actions and worker through a rolled-back import and a safe replay."""
+    feed = make_feed(first)
+    voucher_counts = {
+        doctype: frappe.db.count(doctype, {"company": feed.company})
+        for doctype in ("Payment Entry", "Journal Entry", "GL Entry")
+    }
+
+    def run_action(method, *args):
+        with patch.object(jobs, "queue") as enqueue:
+            method(*args)
+        enqueue.assert_called_once()
+        _, action = enqueue.call_args.args
+        jobs.execute(feed.name, action, **enqueue.call_args.kwargs)
+
+    with patch.object(
+        importer, "client_for", return_value=fixture_client(statement(str(first), str(yesterday)))
+    ):
+        run_action(jobs.request_preview, feed.name, str(first), str(yesterday))
+    run = frappe.get_doc(RUN, {"feed": feed.name, "source": "Manual"})
+    assert run.status == "Validated" and run.total_debits == 110_000 and run.total_credits == 0
+    assert bank_count(feed) == 0
+
+    # Coverage is calculated after the native transaction, provenance and run have been written.
+    with patch.object(importer, "contiguous_coverage", side_effect=RuntimeError("fixture interruption")):
+        run_action(jobs.approve_import, run.name)
+    run.reload()
+    assert run.status == "Validated" and run.error_code == "import_failed_retry_approval"
+    assert bank_count(feed) == 0 and not frappe.db.exists(SOURCE, {"feed": feed.name})
+    assert not frappe.db.get_value(FEED, feed.name, "covered_through")
+
+    run_action(jobs.approve_import, run.name)
+    run.reload()
+    assert run.status == "Imported" and run.imported_rows == 1
+    with patch.object(jobs, "queue") as enqueue:
+        jobs.approve_import(run.name)
+    enqueue.assert_not_called()
+    overlap_end = first + timedelta(days=1)
+    replay = preview(feed, first, overlap_end)
+    assert replay.status == "Validated" and replay.duplicate_rows == 1
+    run_action(jobs.approve_import, replay.name)
+    assert frappe.db.get_value(RUN, replay.name, "imported_rows") == 0
+    assert bank_count(feed) == frappe.db.count(SOURCE, {"feed": feed.name}) == 1
+    assert all(
+        frappe.db.count(doctype, {"company": feed.company}) == count
+        for doctype, count in voucher_counts.items()
+    )
+
+    # The next banking day is missing until an explicit empty statement is imported.
+    recovery_day = datetime.combine(yesterday + timedelta(days=2), datetime.min.time())
+    before_cutoff = recovery_day.replace(hour=7)
+    cutoff = recovery_day.replace(hour=8)
+    with patch("av_payments_tz.providers.tcb_songoro.settings.local_now", return_value=recovery_day):
+        feed.reload()
+        feed.schedule_enabled = 1
+        feed.overlap_days = 0
+        feed.save()
+
+    def report(at, *, stale_only=False):
+        with patch(f"{execute.__module__}.local_now", return_value=at):
+            return execute({"company": feed.company, "stale_only": int(stale_only)})[1]
+
+    (waiting,) = report(before_cutoff)
+    assert waiting["readiness"] == "Awaiting feed" and waiting["missing_days"] == 1
+    assert not report(before_cutoff, stale_only=True)
+    (delayed,) = report(cutoff, stale_only=True)
+    assert delayed["readiness"] == "Delayed" and delayed["missing_days"] == 1
+
+    missing_day = str(yesterday + timedelta(days=1))
+    empty = statement(missing_day, missing_day, lines=False)
+    empty.update(openingBalance=4_890_000, closingBalance=4_890_000)
+    with (
+        patch.object(jobs, "local_now", return_value=cutoff),
+        patch.object(importer, "local_now", return_value=cutoff),
+        patch.object(importer, "client_for", return_value=fixture_client(empty)),
+    ):
+        jobs.execute(feed.name, "scheduled")
+    (recovered,) = report(cutoff)
+    assert recovered["readiness"] == "Current" and recovered["missing_days"] == 0
+    assert recovered["outstanding"] == 1 and not report(cutoff, stale_only=True)
 
 
 def verify_changed_bank_ledger(feed, run):
