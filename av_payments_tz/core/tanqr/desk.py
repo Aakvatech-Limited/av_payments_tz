@@ -23,7 +23,8 @@ def check_source(tx):
         source = frappe.get_doc(request.reference_doctype, request.reference_name)
         source.check_permission("read")
         if (
-            request.company != tx.company or request.currency != tx.currency
+            request.company != tx.company
+            or request.currency != tx.currency
             or eligible_amount(request, source) != money(tx.amount)
         ):
             raise ProviderError("tanqr_amount_changed")
@@ -31,8 +32,11 @@ def check_source(tx):
         source = frappe.get_doc("Sales Invoice", tx.sales_invoice)
         source.check_permission("read")
         if (
-            source.company != tx.company or source.currency != tx.currency or source.docstatus != 1
-            or source.is_return or money(source.outstanding_amount, positive=False) != money(tx.amount)
+            source.company != tx.company
+            or source.currency != tx.currency
+            or source.docstatus != 1
+            or source.is_return
+            or money(source.outstanding_amount, positive=False) != money(tx.amount)
         ):
             raise ProviderError("tanqr_amount_changed")
     else:
@@ -45,8 +49,12 @@ def context(tx):
     if tx.expires_on and getdate(tx.expires_on) < getdate():
         raise ProviderError("tanqr_expired")
     if (
-        tx.status != "Pending" or tx.operation != CREATE or tx.direction != "Inbound"
-        or tx.payment_option != "Exact" or tx.currency != "TZS" or tx.settled_amount
+        tx.status != "Pending"
+        or tx.operation != CREATE
+        or tx.direction != "Inbound"
+        or tx.payment_option != "Exact"
+        or tx.currency != "TZS"
+        or tx.settled_amount
     ):
         raise ProviderError("tanqr_transaction_ineligible")
     cfg = frappe.get_doc(CONFIG, tx.configuration)
@@ -99,8 +107,10 @@ def show_source(doctype, name):
     source.check_permission("read")
     require_company(source.company)
     rows = frappe.get_list(
-        TRANSACTION, filters={SOURCES[doctype]: name, "company": source.company, "status": "Pending",
-                              "operation": CREATE}, pluck="name", limit_page_length=2
+        TRANSACTION,
+        filters={SOURCES[doctype]: name, "company": source.company, "status": "Pending", "operation": CREATE},
+        pluck="name",
+        limit_page_length=2,
     )
     if len(rows) != 1:
         frappe.throw("Exactly one pending AV collection is required.")
@@ -115,8 +125,10 @@ def tanqr_print_image(doctype, name):
     source.check_permission("read")
     require_company(source.company)
     rows = frappe.get_list(
-        TRANSACTION, filters={SOURCES[doctype]: name, "company": source.company, "status": "Pending",
-                              "operation": CREATE}, pluck="name", limit_page_length=2
+        TRANSACTION,
+        filters={SOURCES[doctype]: name, "company": source.company, "status": "Pending", "operation": CREATE},
+        pluck="name",
+        limit_page_length=2,
     )
     if len(rows) != 1:
         return ""
@@ -124,5 +136,5 @@ def tanqr_print_image(doctype, name):
     try:
         payload = snapshot(tx, *context(tx), create=False)
         return png_data_uri(payload) if payload else ""
-    except (ProviderError, ValueError):
+    except ProviderError, ValueError:
         return ""

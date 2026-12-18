@@ -22,19 +22,25 @@ class TestTANQR(unittest.TestCase):
         self.assertEqual(decode(payload), (self.merchant, Decimal("1100000"), True, "0000123"))
 
     def test_static(self):
-        self.assertEqual(decode(encode(self.merchant, "20.50")),
-                         (self.merchant, Decimal("20.50"), False, None))
+        self.assertEqual(
+            decode(encode(self.merchant, "20.50")), (self.merchant, Decimal("20.50"), False, None)
+        )
 
     def test_bot_annex_static_vector(self):
         payload = (
-            "00020101021126380014tz.go.bot.tips010501001020812345678"
+            "00020101021126390014tz.go.bot.tips010501001020812345678"
             "5204581453038345802TZ5914YN RESTAURANTS6006DODOMA610541000"
             "622103080011234907051100263047D47"
         )
-        self.assertEqual(decode(payload), (
-            Merchant("01001", "12345678", "YN RESTAURANTS", "DODOMA", "5814", "41000"),
-            None, False, None,
-        ))
+        self.assertEqual(
+            decode(payload),
+            (
+                Merchant("01001", "12345678", "YN RESTAURANTS", "DODOMA", "5814", "41000"),
+                None,
+                False,
+                None,
+            ),
+        )
 
     def test_amountless_static(self):
         payload = encode(self.merchant, store_label="00112349", terminal_label="11002")
@@ -65,9 +71,15 @@ class TestTANQR(unittest.TestCase):
         self.assertTrue(base64.b64decode(data.split(",", 1)[1]).startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_adapter_boundary(self):
-        tx = SimpleNamespace(direction="Inbound", status="Pending", currency="TZS",
-                             settled_amount=0, operation="Create Reference",
-                             payment_option="Exact", amount=100.0)
+        tx = SimpleNamespace(
+            direction="Inbound",
+            status="Pending",
+            currency="TZS",
+            settled_amount=0,
+            operation="Create Reference",
+            payment_option="Exact",
+            amount=100.0,
+        )
         with self.assertRaises(ProviderError):
             issue(Adapter(), tx)
         merchant = self.merchant

@@ -77,4 +77,3 @@ doctype_js = {
     "AV Payment Transaction": "public/js/tanqr.js",
 }
 jinja = {"methods": ["av_payments_tz.core.tanqr.desk.tanqr_print_image"]}
-

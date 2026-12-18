@@ -25,12 +25,25 @@ from av_payments_tz.core.contracts import (
     CREATE,
     RECONCILE,
     RECONCILIATION_PREVIEW,
+    TANQR,
     ProviderError,
 )
 from av_payments_tz.core.lifecycle import key
+from av_payments_tz.core.registry import ADAPTERS
+from av_payments_tz.core.tanqr import desk as tanqr_desk
+from av_payments_tz.core.tanqr.profile import configured_merchant
 from av_payments_tz.core.webhook import notification
 from av_payments_tz.providers.selcom.adapter import Selcom, encode
 from av_payments_tz.providers.tcb_cms.adapter import TCBCMS
+
+
+class TANQRFixture(TCBCMS):
+    """Acquiring fixture used only on disposable sites; production adapters stay disabled."""
+
+    capabilities = TCBCMS.capabilities | {TANQR}
+
+    def tanqr_instructions(self, transaction):
+        return configured_merchant(self.configuration), transaction.reference, None
 
 
 def verify_install(*, upgraded=False):
@@ -60,16 +73,22 @@ def verify_install(*, upgraded=False):
             "AV Collections Unreconciled",
             "AV Supplier Disbursements Pending Approval",
             "AV NMB Feeds Requiring Attention",
+            "AV TANQR Pending",
+            "AV Songoro Delayed Feeds",
         ],
         "Dashboard Chart": [
             "AV Collections by Status",
             "AV Collected TZS by Provider",
             "AV NMB Files by Status",
+            "AV TANQR by Status",
+            "AV Songoro Runs by Status",
         ],
         "Dashboard Chart Source": [
             "AV Collections by Status Source",
             "AV Collected TZS by Provider Source",
             "AV NMB Files by Status Source",
+            "AV TANQR by Status Source",
+            "AV Songoro Runs by Status Source",
         ],
     }
     for doctype, names in records.items():
@@ -79,6 +98,13 @@ def verify_install(*, upgraded=False):
     dashboard = frappe.get_doc("Dashboard", "AV Payment Operations")
     assert {row.chart_name for row in workspace.charts} == {row.chart for row in dashboard.charts}
     assert {row.number_card_name for row in workspace.number_cards} == {row.card for row in dashboard.cards}
+    blocks = json.loads(workspace.content)
+    assert {block["data"]["chart_name"] for block in blocks if block["type"] == "chart"} == {
+        row.chart_name for row in workspace.charts
+    }
+    assert {block["data"]["number_card_name"] for block in blocks if block["type"] == "number_card"} == {
+        row.number_card_name for row in workspace.number_cards
+    }
     for name in records["Dashboard Chart Source"]:
         assert name in frappe.get_doc("Dashboard Chart Source", name).read_config()
     grid = frappe.get_meta("AV TCB CMS Settings")
@@ -102,8 +128,7 @@ def verify_upgrade():
     verify_legacy_evidence()
     legacy_checkout = frappe.get_doc(TRANSACTION, {"operation": CHECKOUT, "status": "Pending"})
     assert legacy_checkout.payment_request and legacy_checkout.checkout_expires_at
-    assert len(legacy_checkout.checkout_handoff_digest or "") == 64
-    int(legacy_checkout.checkout_handoff_digest, 16)
+    assert not legacy_checkout.checkout_handoff_digest, "Revoked checkout links must remain revoked"
 
 
 def verify_legacy_evidence():
@@ -460,7 +485,7 @@ def verify_channel_routing(cfg):
             )
 
 
-def verify_native_payment_requests(cfg, operator):
+def verify_native_payment_requests(cfg, operator, hidden_transaction):
     if not frappe.db.exists("Item Group", "All Item Groups"):
         api.new_document("Item Group", item_group_name="All Item Groups", is_group=1)
     if not frappe.db.exists("Item Group", "AV Test Services"):
@@ -536,6 +561,7 @@ def verify_native_payment_requests(cfg, operator):
         assert instructions["status"] == "Pending" and instructions["reference"] == doc.reference
         with checks.assertRaisesRegex(frappe.ValidationError, "Resolve the active AV collection"):
             invoice.cancel()
+        verify_tanqr(cfg, invoice, doc, hidden_transaction)
         verify_prepared_receipt(cfg, invoice, doc, operator, "MOCK-NATIVE-INVOICE")
 
         advance_request = sources["advance"]
@@ -563,6 +589,121 @@ def verify_native_payment_requests(cfg, operator):
         settings.enable_native_payment_requests = 0
         settings.enable_hosted_checkout = 0
         settings.save()
+
+
+def verify_tanqr(cfg, request, transaction, hidden_transaction):
+    """Exercise first use, isolation, analytics and safe disablement without a live acquirer."""
+    checks = TestCase()
+    before_entries = frappe.db.count("Payment Entry")
+    before_gl = frappe.db.count("GL Entry")
+    operator = api.new_document(
+        "User",
+        email=f"tanqr-operator-{frappe.generate_hash(length=8)}@example.com",
+        first_name="TANQR Operator",
+        send_welcome_email=0,
+        user_type="System User",
+        roles=[{"role": OPERATOR}, {"role": "Accounts User"}],
+    )
+    api.new_document(
+        "User Permission",
+        user=operator.name,
+        allow="Company",
+        for_value=cfg.company,
+        apply_to_all_doctypes=1,
+    )
+    cfg.reload()
+    with patch.dict(ADAPTERS, {"tcb_cms": TANQRFixture}):
+        cfg.update(
+            {
+                "tanqr_enabled": 1,
+                "tanqr_acquirer_id": "01001",
+                "tanqr_merchant_id": "12345678",
+                "tanqr_mcc": "5999",
+                "tanqr_merchant_name": "AV TEST MERCHANT",
+                "tanqr_city": "DSM",
+                "tanqr_postal_code": "12345",
+            }
+        )
+        cfg.save()
+
+        frappe.set_user(operator.name)
+        try:
+            with checks.assertRaises(frappe.PermissionError):
+                tanqr_desk.show(hidden_transaction)
+            first = tanqr_desk.show(transaction.name)
+            second = tanqr_desk.show(transaction.name)
+            assert first == second and first["image"].startswith("data:image/png;base64,")
+            assert first["amount"] == "100.00" and first["currency"] == "TZS"
+            assert tanqr_desk.tanqr_print_image("Payment Request", request.name) == first["image"]
+            assert analytics.tanqr_by_status() == {
+                "labels": ["Pending"],
+                "datasets": [{"name": "QR snapshots (last 30 days)", "values": [1]}],
+            }
+            card = frappe.get_doc("Number Card", "AV TANQR Pending")
+            card.check_permission("read")
+            assert get_result(card.as_dict(), card.filters_json) == 1
+        finally:
+            frappe.set_user("Administrator")
+
+        transaction.reload()
+        payload = transaction.tanqr_payload
+        generated_at = transaction.tanqr_generated_at
+        assert payload and generated_at
+        assert frappe.db.count("Payment Entry") == before_entries
+        assert frappe.db.count("GL Entry") == before_gl
+        assert transaction.status == "Pending" and not transaction.settled_amount
+
+        transaction.tanqr_payload = payload + "0"
+        with checks.assertRaisesRegex(frappe.ValidationError, "original TANQR snapshot"):
+            transaction.save()
+        transaction.reload()
+        assert transaction.tanqr_payload == payload and transaction.tanqr_generated_at == generated_at
+
+        frappe.db.set_value("Payment Request", request.name, "outstanding_amount", 50)
+        frappe.set_user(operator.name)
+        try:
+            with checks.assertRaisesRegex(frappe.ValidationError, "payment_request_amount_changed"):
+                tanqr_desk.show(transaction.name)
+        finally:
+            frappe.set_user("Administrator")
+            frappe.db.set_value("Payment Request", request.name, "outstanding_amount", 100)
+
+        frappe.db.set_value(TRANSACTION, transaction.name, "expires_on", getdate() - timedelta(days=1))
+        frappe.set_user(operator.name)
+        try:
+            with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_expired"):
+                tanqr_desk.show(transaction.name)
+        finally:
+            frappe.set_user("Administrator")
+            frappe.db.set_value(TRANSACTION, transaction.name, "expires_on", None)
+
+        frappe.db.set_value(TRANSACTION, transaction.name, "status", "Succeeded")
+        frappe.set_user(operator.name)
+        try:
+            with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_transaction_ineligible"):
+                tanqr_desk.show(transaction.name)
+        finally:
+            frappe.set_user("Administrator")
+            frappe.db.set_value(TRANSACTION, transaction.name, "status", "Pending")
+
+        frappe.set_user("Guest")
+        try:
+            assert not tanqr_desk.tanqr_print_image("Payment Request", request.name)
+        finally:
+            frappe.set_user("Administrator")
+
+        cfg.reload()
+        cfg.tanqr_enabled = 0
+        cfg.save()
+
+    frappe.set_user(operator.name)
+    try:
+        with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_disabled"):
+            tanqr_desk.show(transaction.name)
+    finally:
+        frappe.set_user("Administrator")
+    transaction.reload()
+    assert transaction.tanqr_payload == payload and transaction.tanqr_generated_at == generated_at
 
 
 def verify_prepared_receipt(cfg, request, transaction, operator, external_id):
@@ -1053,7 +1194,7 @@ def verify_flow():
             jobs.process(TRANSACTION, uncertain)
         assert frappe.db.get_value(TRANSACTION, uncertain, "status") == "Review"
 
-        verify_native_payment_requests(first, user.name)
+        verify_native_payment_requests(first, user.name, hidden["name"])
         verify_channel_routing(second)
         settings.reload()
         settings.enabled = 0
