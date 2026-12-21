@@ -30,3 +30,7 @@ For an authenticated print format, use:
 This reads an existing snapshot only. Guest access is deliberately disabled; customer portal ownership and POS Invoice collection lifecycle are not implemented. Existing submitted POS invoices normally have no collectible outstanding amount; a dedicated pre-payment checkout contract is needed rather than fabricating receivables.
 
 To disable safely, clear **Enable TANQR** on the provider configuration. Existing snapshots remain immutable for audit but the Desk action and print helper stop returning the QR. This does not cancel a provider reference or invalidate printed copies; follow the provider's approved cancellation process when available. Review the pending card and status chart for stale snapshots, and use the normal collection reconciliation and Payment Entry controls for verified settlement.
+
+## Verify simultaneous display requests
+
+On a disposable ERPNext v16 site with `allow_tests` enabled, run `bench --site <disposable-site> execute av_payments_tz.tests.smoke.verify_flow`. The simulated acquiring adapter exercises the Payment Request and AV Payment Transaction actions on separate database connections. Both should return the same QR while the adapter runs once and the stored payload and timestamp remain unchanged. Bank-side behavior and settlement require separate provider testing.

@@ -630,7 +630,7 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         try:
             with checks.assertRaises(frappe.PermissionError):
                 tanqr_desk.show(hidden_transaction)
-            first = tanqr_desk.show(transaction.name)
+            first = verify_parallel_tanqr(request.name, transaction.name, operator.name)
             second = tanqr_desk.show(transaction.name)
             assert first == second and first["image"].startswith("data:image/png;base64,")
             assert first["amount"] == "100.00" and first["currency"] == "TZS"
@@ -704,6 +704,53 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         frappe.set_user("Administrator")
     transaction.reload()
     assert transaction.tanqr_payload == payload and transaction.tanqr_generated_at == generated_at
+
+
+def verify_parallel_tanqr(request_name, transaction_name, operator):
+    """The Payment Request and AV transaction actions share one generation under contention."""
+    site, sites_path = frappe.local.site, frappe.local.sites_path
+    entered = Event()
+    frappe.db.commit()
+
+    def show_transaction():
+        frappe.init(site=site, sites_path=sites_path)
+        try:
+            frappe.connect()
+            frappe.conf.tcb_cms_sandbox_hosts = ["tcb.example"]
+            frappe.set_user(operator)
+            entered.set()
+            result = tanqr_desk.show(transaction_name)
+            frappe.db.commit()
+            return result
+        finally:
+            frappe.destroy()
+
+    with (
+        patch.object(
+            TANQRFixture,
+            "tanqr_instructions",
+            autospec=True,
+            side_effect=TANQRFixture.tanqr_instructions,
+        ) as acquire,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        first = tanqr_desk.show_source("Payment Request", request_name)
+        original = frappe.db.get_value(TRANSACTION, transaction_name, ["tanqr_payload", "tanqr_generated_at"])
+        assert original[0] and original[1]
+        pending = pool.submit(show_transaction)
+        try:
+            assert entered.wait(timeout=10), "The competing TANQR request did not connect"
+            assert not pending.done(), "The competing request finished before the snapshot committed"
+        finally:
+            frappe.db.commit()
+        assert pending.result(timeout=15) == first
+        acquire.assert_called_once()
+
+    assert (
+        frappe.db.get_value(TRANSACTION, transaction_name, ["tanqr_payload", "tanqr_generated_at"])
+        == original
+    )
+    return first
 
 
 def verify_prepared_receipt(cfg, request, transaction, operator, external_id):
