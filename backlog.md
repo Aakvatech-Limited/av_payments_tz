@@ -543,6 +543,8 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 **Still open:** TANQR-01–08 remain open wherever the task text requires authoritative provider mappings/vectors, TCB or NMB acquiring adapters, POS/customer portal contracts, rendered role/browser evidence, compatible-app scanning, bank settlement/cancellation behavior, Finance UAT or production approval. TANQR-CX-01 remains on hold and is not part of this batch.
 
+**TANQR-06 / TANQR-08 concurrent display verification:** A disposable v16 fixture exercises the Payment Request and AV Payment Transaction actions on separate database connections, using an authorized operator and simulated acquiring adapter. It checks one adapter invocation, identical QR responses, and persistence of the original payload and timestamp after the second request. Installed-site results are recorded on the implementation PR. Provider-side concurrency, duplicate settlement, approved vectors, and bank and Finance UAT remain open.
+
 ## 22. Merchant customer experience and extended settlement research — TANQR-CX-01 (2026-12-12)
 
 **Priority:** Deferred / unprioritized (not P0).
