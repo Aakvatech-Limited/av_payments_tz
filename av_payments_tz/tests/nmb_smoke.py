@@ -20,6 +20,7 @@ from av_payments_tz.core.lifecycle import key
 from av_payments_tz.providers.nmb_statement import analytics, jobs
 from av_payments_tz.providers.nmb_statement.importer import process_file
 from av_payments_tz.providers.nmb_statement.settings import CONFIG, FILE, RECEIPT
+from av_payments_tz.providers.nmb_statement.transport import FeedError
 from av_payments_tz.tests.smoke import make_configuration
 from av_payments_tz.tests.test_unit_nmb import sample
 
@@ -115,7 +116,7 @@ def verify_statement_flow():
         usd = make_feed(make_configuration(), "USD", True)
     today = getdate()
     code = today.strftime("%y%m%d")
-    sync_time = now_datetime().replace(hour=12, minute=0, second=0)
+    sync_time = now_datetime().replace(hour=12, minute=0, second=0, microsecond=0)
     tzs_data = sample(date_code=code)
     usd_data = sample(date_code=code, currency="USD")
     frappe.db.commit()
@@ -161,6 +162,76 @@ def verify_statement_flow():
 
     verify_native_matching(tzs, today)
     verify_roles(tzs, usd)
+    verify_transfer_recovery(today, sync_time)
+
+
+def verify_transfer_recovery(today, sync_time):
+    """A failed second download must not undo or repeat the first import."""
+    with patch.dict(frappe.conf, {"tcb_cms_sandbox_hosts": ["tcb.example"]}):
+        feed = make_feed(make_configuration(), "TZS", True)
+    frappe.db.commit()
+    accounting_doctypes = ("Payment Entry", "Journal Entry", "GL Entry")
+    company_filter = {"company": feed.company}
+    balances_before = [frappe.db.count(doctype, company_filter) for doctype in accounting_doctypes]
+    yesterday_code = (today - timedelta(days=1)).strftime("%y%m%d")
+    first = sample(date_code=yesterday_code)
+    second = (
+        sample(date_code=today.strftime("%y%m%d"), number="18", opening="7,50", closing="15,00")
+        .replace(b"NMB001", b"NMB003")
+        .replace(b"NMB002", b"NMB004")
+    )
+    files = [frappe._dict(filename=name) for name in ("first.sta", "second.sta")]
+
+    def dispatched(at):
+        with patch.object(jobs, "now_datetime", return_value=at), patch.object(jobs, "queue") as queue:
+            jobs.dispatch()
+        return [
+            invocation.kwargs["scheduled"]
+            for invocation in queue.call_args_list
+            if invocation.args == (feed.name,)
+        ]
+
+    def run_worker(at, downloads, *, scheduled):
+        with (
+            patch.object(jobs, "now_datetime", return_value=at),
+            patch.object(jobs, "connect", return_value=nullcontext(object())),
+            patch.object(jobs, "list_files", return_value=files),
+            patch.object(jobs, "read_file", side_effect=downloads) as download,
+        ):
+            jobs.run(feed.name, scheduled=scheduled)
+        frappe.db.commit()
+        assert download.call_count == len(downloads)
+        feed.reload()
+
+    assert dispatched(sync_time) == [True]
+    run_worker(sync_time, [first, FeedError("remote_file_changed", retryable=True)], scheduled=True)
+    retry = sync_time + timedelta(minutes=15)
+    assert feed.last_status == "Retry Scheduled" and feed.last_error == "remote_file_changed"
+    assert feed.attempts == 1 and feed.next_attempt == retry
+    assert count_bank_rows(feed) == 2
+    processed = {"feed": feed.name, "status": "Processed"}
+    assert frappe.db.count(FILE, {"feed": feed.name}) == frappe.db.count(FILE, processed) == 1
+    assert not dispatched(retry - timedelta(minutes=1))
+    assert dispatched(retry) == [True]
+
+    run_worker(retry, [first, second], scheduled=True)
+    assert feed.last_status == "Imported" and not feed.last_error
+    assert feed.attempts == 2 and not feed.next_attempt
+    assert feed.latest_statement_date == today and not dispatched(retry + timedelta(minutes=15))
+    assert frappe.db.count(FILE, processed) == frappe.db.count(RECEIPT, {"feed": feed.name}) == 2
+    assert count_bank_rows(feed) == 4
+    assert (
+        frappe.db.count("Bank Transaction", {"bank_account": feed.bank_account, "status": "Unreconciled"})
+        == 4
+    )
+
+    with patch.object(jobs, "queue") as queue:
+        jobs.request_import(feed.name)
+    queue.assert_called_once_with(feed.name, scheduled=False)
+    run_worker(retry + timedelta(minutes=15), [first, second], scheduled=False)
+    assert feed.last_status == "Imported" and feed.attempts == 2
+    assert count_bank_rows(feed) == 4
+    assert [frappe.db.count(doctype, company_filter) for doctype in accounting_doctypes] == balances_before
 
 
 def verify_native_matching(feed, today):
