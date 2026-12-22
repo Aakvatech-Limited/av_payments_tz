@@ -2,7 +2,7 @@
 
 Draft implementation of the ASCII TIPS-only merchant-presented profile. Based on Bank of Tanzania TANQR 2022 sections 5 and Annex 3. It intentionally rejects unimplemented network, fee, extension and Unicode templates rather than certifying arbitrary QR codes.
 
-TCB CMS reference registration does not establish TANQR acquiring authorization. NMB statement feeds likewise do not authorize collections. Neither provider advertises Generate TANQR until its bank-issued mapping, approved merchant identifiers and reference semantics are confirmed. The shared service requires that capability and an adapter implementing tanqr_instructions(transaction), returning the approved Merchant, bill reference and optional provider-generated payload.
+TCB CMS reference registration does not establish TANQR acquiring authorization. NMB statement feeds likewise do not authorize collections. Neither provider advertises Generate TANQR until its bank-issued mapping, approved merchant identifiers and reference semantics are confirmed. The shared service requires that capability and an adapter implementing `tanqr_instructions(transaction)`, returning the approved Merchant, bill reference and optional provider-generated payload. Return `None` explicitly to request local encoding. A supplied payload must be a valid dynamic QR matching the merchant, amount and reference. Empty or invalid payloads are rejected before an image or snapshot is created.
 
 No accounting is performed by QR generation. Existing verified settlement and Payment Entry controls remain unchanged.
 

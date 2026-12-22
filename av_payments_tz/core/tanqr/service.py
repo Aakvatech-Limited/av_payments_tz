@@ -1,28 +1,30 @@
 """Provider capability boundary: never infer TANQR entitlement from CMS or statements."""
 
-from av_payments_tz.core.contracts import ProviderError, money
+from av_payments_tz.core.contracts import CREATE, TANQR, ProviderError, money
 from av_payments_tz.core.tanqr.codec import decode, encode
 
 
 def issue(adapter, transaction):
     """Only an explicitly implemented adapter can authorize a transaction-bound QR."""
-    if "Generate TANQR" not in adapter.capabilities:
+    if TANQR not in adapter.capabilities:
         raise ProviderError("tanqr_unsupported")
     if (
         transaction.direction != "Inbound"
         or transaction.status != "Pending"
         or transaction.currency != "TZS"
         or transaction.settled_amount
-        or transaction.operation != "Create Reference"
+        or transaction.operation != CREATE
         or transaction.payment_option != "Exact"
     ):
         raise ProviderError("tanqr_transaction_ineligible")
     merchant, reference, provider_payload = adapter.tanqr_instructions(transaction)
-    if not reference:
+    if not isinstance(reference, str) or not reference.strip():
         raise ProviderError("tanqr_reference_unavailable")
     try:
         expected_amount = money(transaction.amount)
-        payload = provider_payload or encode(merchant, expected_amount, dynamic=True, reference=reference)
+        payload = provider_payload
+        if payload is None:
+            payload = encode(merchant, expected_amount, dynamic=True, reference=reference)
         actual_merchant, amount, dynamic, actual_reference = decode(payload)
         if (actual_merchant, amount, dynamic, actual_reference) != (
             merchant,

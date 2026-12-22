@@ -1,7 +1,9 @@
 import base64
 import unittest
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from av_payments_tz.core.contracts import TANQR, Adapter, ProviderError
 from av_payments_tz.core.tanqr.codec import Merchant, crc, decode, encode, parse
@@ -95,6 +97,50 @@ class TestTANQR(unittest.TestCase):
         tx.status = "Cancelled"
         with self.assertRaises(ProviderError):
             issue(Fixture(), tx)
+
+    def test_provider_payload_must_match_transaction_instructions(self):
+        tx = SimpleNamespace(
+            direction="Inbound",
+            status="Pending",
+            currency="TZS",
+            settled_amount=0,
+            operation="Create Reference",
+            payment_option="Exact",
+            amount=100,
+        )
+        ref = "000123"
+        adapter = Mock(spec=Adapter, capabilities={TANQR})
+        payload = encode(self.merchant, "100", dynamic=True, reference=ref, store_label="BRANCH-1")
+        adapter.tanqr_instructions.return_value = (self.merchant, ref, payload)
+        self.assertEqual(issue(adapter, tx), payload)
+
+        cases = {
+            "empty": "",
+            "boolean": False,
+            "bytes": payload.encode("ascii"),
+            "truncated": payload[:-1],
+            "static": encode(self.merchant, "100", reference=ref),
+            "wrong_amount": encode(self.merchant, "101", dynamic=True, reference=ref),
+            "wrong_reference": encode(self.merchant, "100", dynamic=True, reference="000124"),
+            "wrong_merchant": encode(
+                replace(self.merchant, merchant_id="12345679"), "100", dynamic=True, reference=ref
+            ),
+        }
+        for scenario, invalid in cases.items():
+            adapter.tanqr_instructions.return_value = (self.merchant, ref, invalid)
+            with (
+                self.subTest(scenario=scenario),
+                self.assertRaisesRegex(ProviderError, "tanqr_invalid_payload"),
+            ):
+                issue(adapter, tx)
+
+        for invalid in (None, "", " ", 123):
+            adapter.tanqr_instructions.return_value = (self.merchant, invalid, None)
+            with (
+                self.subTest(reference=invalid),
+                self.assertRaisesRegex(ProviderError, "tanqr_reference_unavailable"),
+            ):
+                issue(adapter, tx)
 
     def test_no_dynamic_reference(self):
         with self.assertRaises(ValueError):
