@@ -27,10 +27,13 @@ from av_payments_tz.core.contracts import (
     RECONCILIATION_PREVIEW,
     TANQR,
     ProviderError,
+    money,
 )
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.registry import ADAPTERS
 from av_payments_tz.core.tanqr import desk as tanqr_desk
+from av_payments_tz.core.tanqr.codec import encode as encode_tanqr
+from av_payments_tz.core.tanqr.codec import parse
 from av_payments_tz.core.tanqr.profile import configured_merchant
 from av_payments_tz.core.webhook import notification
 from av_payments_tz.providers.selcom.adapter import Selcom, encode
@@ -43,7 +46,15 @@ class TANQRFixture(TCBCMS):
     capabilities = TCBCMS.capabilities | {TANQR}
 
     def tanqr_instructions(self, transaction):
-        return configured_merchant(self.configuration), transaction.reference, None
+        merchant = configured_merchant(self.configuration)
+        payload = encode_tanqr(
+            merchant,
+            money(transaction.amount),
+            dynamic=True,
+            reference=transaction.reference,
+            store_label="FIXTURE-STORE",
+        )
+        return merchant, transaction.reference, payload
 
 
 def verify_install(*, upgraded=False):
@@ -630,6 +641,16 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         try:
             with checks.assertRaises(frappe.PermissionError):
                 tanqr_desk.show(hidden_transaction)
+            with patch.object(
+                TANQRFixture,
+                "tanqr_instructions",
+                return_value=(configured_merchant(cfg), transaction.reference, ""),
+            ):
+                with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_invalid_payload"):
+                    tanqr_desk.show_source("Payment Request", request.name)
+            assert not any(
+                frappe.db.get_value(TRANSACTION, transaction.name, ["tanqr_payload", "tanqr_generated_at"])
+            )
             first = verify_parallel_tanqr(request.name, transaction.name, operator.name)
             second = tanqr_desk.show(transaction.name)
             assert first == second and first["image"].startswith("data:image/png;base64,")
@@ -649,6 +670,7 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         payload = transaction.tanqr_payload
         generated_at = transaction.tanqr_generated_at
         assert payload and generated_at
+        assert parse(parse(payload)["62"])["03"] == "FIXTURE-STORE"
         assert frappe.db.count("Payment Entry") == before_entries
         assert frappe.db.count("GL Entry") == before_gl
         assert transaction.status == "Pending" and not transaction.settled_amount

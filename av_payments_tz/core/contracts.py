@@ -164,6 +164,7 @@ class Adapter:
         raise UnsupportedOperation()
 
     def tanqr_instructions(self, transaction):
+        """Return (merchant, bill reference, payload), with None for local encoding."""
         raise UnsupportedOperation()
 
     def refund(self, request):
