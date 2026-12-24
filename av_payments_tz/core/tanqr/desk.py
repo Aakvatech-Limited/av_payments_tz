@@ -103,6 +103,13 @@ def show_source(doctype, name):
     require_role(ADMIN, OPERATOR)
     if doctype not in SOURCES:
         frappe.throw("Unsupported TANQR source.")
+    transaction = pending_source_transaction(doctype, name)
+    if not transaction:
+        frappe.throw("Exactly one pending AV collection is required.")
+    return show(transaction)
+
+
+def pending_source_transaction(doctype, name):
     source = frappe.get_doc(doctype, name)
     source.check_permission("read")
     require_company(source.company)
@@ -112,27 +119,39 @@ def show_source(doctype, name):
         pluck="name",
         limit_page_length=2,
     )
-    if len(rows) != 1:
-        frappe.throw("Exactly one pending AV collection is required.")
-    return show(rows[0])
+    return rows[0] if len(rows) == 1 else None
+
+
+@frappe.whitelist(methods=["GET"])
+def is_available(doctype: str, name: str) -> bool:
+    """Check Desk eligibility without locking, contacting a provider or creating a snapshot."""
+    if doctype != TRANSACTION and doctype not in SOURCES:
+        return False
+
+    original_mute = frappe.flags.mute_messages
+    frappe.flags.mute_messages = True
+    try:
+        require_role(ADMIN, OPERATOR)
+        transaction = name if doctype == TRANSACTION else pending_source_transaction(doctype, name)
+        if not transaction:
+            return False
+        tx = frappe.get_doc(TRANSACTION, transaction)
+        snapshot(tx, *context(tx), create=False)
+    except frappe.DoesNotExistError, frappe.PermissionError, ProviderError, ValueError:
+        return False
+    finally:
+        frappe.flags.mute_messages = original_mute
+    return True
 
 
 def tanqr_print_image(doctype, name):
     """Authenticated print helper; never creates a reference or snapshot."""
     if doctype not in SOURCES or frappe.session.user == "Guest":
         return ""
-    source = frappe.get_doc(doctype, name)
-    source.check_permission("read")
-    require_company(source.company)
-    rows = frappe.get_list(
-        TRANSACTION,
-        filters={SOURCES[doctype]: name, "company": source.company, "status": "Pending", "operation": CREATE},
-        pluck="name",
-        limit_page_length=2,
-    )
-    if len(rows) != 1:
+    transaction = pending_source_transaction(doctype, name)
+    if not transaction:
         return ""
-    tx = frappe.get_doc(TRANSACTION, rows[0])
+    tx = frappe.get_doc(TRANSACTION, transaction)
     try:
         payload = snapshot(tx, *context(tx), create=False)
         return png_data_uri(payload) if payload else ""

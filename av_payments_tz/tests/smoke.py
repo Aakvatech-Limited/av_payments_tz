@@ -637,6 +637,7 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         )
         cfg.save()
 
+        verify_tanqr_availability(request, transaction, hidden_transaction, operator.name)
         frappe.set_user(operator.name)
         try:
             with checks.assertRaises(frappe.PermissionError):
@@ -695,6 +696,7 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         try:
             with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_expired"):
                 tanqr_desk.show(transaction.name)
+            assert not tanqr_desk.is_available(TRANSACTION, transaction.name)
         finally:
             frappe.set_user("Administrator")
             frappe.db.set_value(TRANSACTION, transaction.name, "expires_on", None)
@@ -722,10 +724,28 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
     try:
         with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_disabled"):
             tanqr_desk.show(transaction.name)
+        assert not tanqr_desk.is_available(TRANSACTION, transaction.name)
     finally:
         frappe.set_user("Administrator")
     transaction.reload()
     assert transaction.tanqr_payload == payload and transaction.tanqr_generated_at == generated_at
+
+
+def verify_tanqr_availability(request, transaction, hidden_transaction, operator):
+    frappe.set_user(operator)
+    try:
+        with patch.object(TANQRFixture, "tanqr_instructions") as acquire:
+            assert tanqr_desk.is_available("Payment Request", request.name)
+            assert tanqr_desk.is_available("Sales Invoice", request.reference_name)
+            assert tanqr_desk.is_available(TRANSACTION, transaction.name)
+            assert not tanqr_desk.is_available(TRANSACTION, hidden_transaction)
+            assert not tanqr_desk.is_available(TRANSACTION, "missing-tanqr-transaction")
+            assert not tanqr_desk.is_available("Sales Order", request.reference_name)
+            acquire.assert_not_called()
+        transaction.reload()
+        assert not transaction.tanqr_payload and not transaction.tanqr_generated_at
+    finally:
+        frappe.set_user("Administrator")
 
 
 def verify_parallel_tanqr(request_name, transaction_name, operator):

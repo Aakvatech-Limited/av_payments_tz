@@ -1,9 +1,13 @@
 (() => {
+    const desk = "av_payments_tz.core.tanqr.desk.";
+    const currentRefresh = new WeakMap();
+
     function showQR(doctype, name) {
         const transaction = doctype === "AV Payment Transaction";
-        frappe.call({
-            method: "av_payments_tz.core.tanqr.desk." + (transaction ? "show" : "show_source"),
+        return frappe.call({
+            method: desk + (transaction ? "show" : "show_source"),
             args: transaction ? { name } : { doctype, name },
+            type: "POST",
             freeze: true,
         }).then(({ message }) => {
             if (!message || !message.image.startsWith("data:image/png;base64,")) return;
@@ -20,14 +24,23 @@
     }
     for (const doctype of ["Sales Invoice", "Payment Request", "AV Payment Transaction"]) {
         frappe.ui.form.on(doctype, {
-            refresh(frm) {
+            async refresh(frm) {
+                const refresh = {};
+                currentRefresh.set(frm, refresh);
                 if (!frappe.user.has_role(["AV Payments Administrator", "AV Payments Operator"])
                     && frappe.session.user !== "Administrator") return;
                 if (frm.is_new()) return;
                 if (doctype === "AV Payment Transaction") {
                     if (frm.doc.status !== "Pending" || frm.doc.operation !== "Create Reference") return;
                 } else if (frm.doc.docstatus !== 1) return;
-                frm.add_custom_button(__("Show TANQR"), () => showQR(doctype, frm.doc.name), __("AV Payments"));
+                const name = frm.doc.name;
+                const { message } = await frappe.call({
+                    method: desk + "is_available",
+                    args: { doctype, name },
+                    type: "GET",
+                });
+                if (message !== true || frm.doc.name !== name || currentRefresh.get(frm) !== refresh) return;
+                frm.add_custom_button(__("Show TANQR"), () => showQR(doctype, name), __("AV Payments"));
             },
         });
     }
