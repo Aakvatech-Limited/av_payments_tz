@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import getdate, now_datetime
 
 from av_payments_tz.core.access import ADMIN, OPERATOR, require_company, require_role
+from av_payments_tz.core.api import has_payment_evidence
 from av_payments_tz.core.configuration import CONFIG, TRANSACTION, active_adapter, settings_for_work
 from av_payments_tz.core.contracts import CREATE, TANQR, ProviderError, money
 from av_payments_tz.core.tanqr.codec import decode
@@ -43,7 +44,7 @@ def check_source(tx):
         raise ProviderError("tanqr_source_required")
 
 
-def context(tx):
+def context(tx, *, for_update=False):
     tx.check_permission("read")
     require_company(tx.company)
     if tx.expires_on and getdate(tx.expires_on) < getdate():
@@ -66,6 +67,8 @@ def context(tx):
     if TANQR not in adapter.capabilities:
         raise ProviderError("tanqr_unsupported")
     check_source(tx)
+    if has_payment_evidence(tx.name, for_update=for_update):
+        raise ProviderError("tanqr_payment_evidence_pending")
     return adapter, configured_merchant(cfg)
 
 
@@ -91,7 +94,7 @@ def show(name):
     require_role(ADMIN, OPERATOR)
     tx = frappe.get_doc(TRANSACTION, name, for_update=True)
     try:
-        adapter, merchant = context(tx)
+        adapter, merchant = context(tx, for_update=True)
         payload = snapshot(tx, adapter, merchant, create=True)
         return {"image": png_data_uri(payload), "amount": str(money(tx.amount)), "currency": tx.currency}
     except (ProviderError, ValueError) as error:

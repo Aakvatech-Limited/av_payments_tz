@@ -716,6 +716,7 @@ def verify_tanqr(cfg, request, transaction, hidden_transaction):
         finally:
             frappe.set_user("Administrator")
 
+        verify_tanqr_payment_evidence(cfg, request, transaction, operator.name)
         cfg.reload()
         cfg.tanqr_enabled = 0
         cfg.save()
@@ -746,6 +747,48 @@ def verify_tanqr_availability(request, transaction, hidden_transaction, operator
         assert not transaction.tanqr_payload and not transaction.tanqr_generated_at
     finally:
         frappe.set_user("Administrator")
+
+
+def verify_tanqr_payment_evidence(cfg, request, transaction, operator):
+    """Recorded callback evidence stops presentation while the reference remains pending."""
+    before = {
+        doctype: frappe.db.count(doctype, {"company": transaction.company})
+        for doctype in ("Payment Entry", "GL Entry")
+    }
+    for _ in range(2):
+        response = send_notification(cfg, transaction.reference, "A" * 43, transaction_id="MOCK-TANQR")
+        assert response.status_code == 200 and response.get_json()["Status"] == 0
+    assert frappe.db.count(EVENT, {"transaction": transaction.name}) == 1
+    transaction.reload()
+    assert (
+        transaction.status == "Pending" and not transaction.settled_amount and not transaction.payment_entry
+    )
+    snapshot = (transaction.tanqr_payload, transaction.tanqr_generated_at)
+
+    frappe.set_user(operator)
+    checks = TestCase()
+    try:
+        with patch.object(TANQRFixture, "tanqr_instructions") as acquire:
+            assert not tanqr_desk.is_available(TRANSACTION, transaction.name)
+            with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_payment_evidence_pending"):
+                tanqr_desk.show(transaction.name)
+            for doctype, name in (
+                ("Payment Request", request.name),
+                ("Sales Invoice", request.reference_name),
+            ):
+                assert not tanqr_desk.is_available(doctype, name)
+                with checks.assertRaisesRegex(frappe.ValidationError, "tanqr_payment_evidence_pending"):
+                    tanqr_desk.show_source(doctype, name)
+                assert not tanqr_desk.tanqr_print_image(doctype, name)
+            acquire.assert_not_called()
+    finally:
+        frappe.set_user("Administrator")
+    transaction.reload()
+    assert (transaction.tanqr_payload, transaction.tanqr_generated_at) == snapshot
+    assert all(
+        frappe.db.count(doctype, {"company": transaction.company}) == count
+        for doctype, count in before.items()
+    )
 
 
 def verify_parallel_tanqr(request_name, transaction_name, operator):
