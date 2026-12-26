@@ -1133,19 +1133,21 @@ def verify_supplier_staging(cfg, operator, service, price_list):
 
 def verify_tanqr_route_configuration(cfg):
     checks = TestCase()
-    cfg.update(
-        {
-            "tanqr_enabled": 1,
-            "tanqr_acquirer_id": "01001",
-            "tanqr_merchant_id": "12345678",
-            "tanqr_mcc": "5999",
-            "tanqr_merchant_name": "AV TEST MERCHANT",
-            "tanqr_city": "DSM",
-            "tanqr_postal_code": "12345",
-        }
-    )
+    merchant_fields = {
+        "tanqr_enabled": 1,
+        "tanqr_acquirer_id": "01001",
+        "tanqr_merchant_id": "12345678",
+        "tanqr_mcc": "5999",
+        "tanqr_merchant_name": "AV TEST MERCHANT",
+        "tanqr_city": "DSM",
+        "tanqr_postal_code": "12345",
+    }
+    cfg.update(merchant_fields)
     with checks.assertRaisesRegex(frappe.ValidationError, "no verified TANQR acquiring capability"):
         cfg.save()
+
+    cfg.reload()
+    cfg.update(merchant_fields)
     with (
         patch.object(TCBCMS, "capabilities", TCBCMS.capabilities | {TANQR}),
         checks.assertRaisesRegex(frappe.ValidationError, "no verified TANQR acquiring capability"),
@@ -1153,10 +1155,14 @@ def verify_tanqr_route_configuration(cfg):
         cfg.save()
 
     with patch.dict(ADAPTERS, {"tcb_cms": TANQRFixture}):
+        cfg.reload()
+        cfg.update(merchant_fields)
         cfg.currency = "USD"
         with checks.assertRaisesRegex(frappe.ValidationError, "requires a TZS route"):
             cfg.save()
-        cfg.currency = "TZS"
+
+        cfg.reload()
+        cfg.update(merchant_fields)
         cfg.save()
         cfg.reload()
         assert cfg.tanqr_enabled
@@ -1166,8 +1172,11 @@ def verify_tanqr_route_configuration(cfg):
         cfg.receive_notifications = 0
         with checks.assertRaisesRegex(frappe.ValidationError, "Create Reference enabled"):
             cfg.save()
-        assert frappe.db.get_value(CONFIG, cfg.name, "enabled_operations") == original_operations
+        cfg.reload()
+        assert cfg.enabled_operations == original_operations
 
+        cfg.enabled_operations = RECONCILE
+        cfg.receive_notifications = 0
         cfg.tanqr_enabled = 0
         cfg.save()
         cfg.reload()
