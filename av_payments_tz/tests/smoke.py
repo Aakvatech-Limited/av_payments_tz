@@ -1131,6 +1131,53 @@ def verify_supplier_staging(cfg, operator, service, price_list):
         disbursement.prepare(request.name, bank.name)
 
 
+def verify_tanqr_route_configuration(cfg):
+    checks = TestCase()
+    cfg.update(
+        {
+            "tanqr_enabled": 1,
+            "tanqr_acquirer_id": "01001",
+            "tanqr_merchant_id": "12345678",
+            "tanqr_mcc": "5999",
+            "tanqr_merchant_name": "AV TEST MERCHANT",
+            "tanqr_city": "DSM",
+            "tanqr_postal_code": "12345",
+        }
+    )
+    with checks.assertRaisesRegex(frappe.ValidationError, "no verified TANQR acquiring capability"):
+        cfg.save()
+    with (
+        patch.object(TCBCMS, "capabilities", TCBCMS.capabilities | {TANQR}),
+        checks.assertRaisesRegex(frappe.ValidationError, "no verified TANQR acquiring capability"),
+    ):
+        cfg.save()
+
+    with patch.dict(ADAPTERS, {"tcb_cms": TANQRFixture}):
+        cfg.currency = "USD"
+        with checks.assertRaisesRegex(frappe.ValidationError, "requires a TZS route"):
+            cfg.save()
+        cfg.currency = "TZS"
+        cfg.save()
+        cfg.reload()
+        assert cfg.tanqr_enabled
+
+        original_operations = cfg.enabled_operations
+        cfg.enabled_operations = RECONCILE
+        cfg.receive_notifications = 0
+        with checks.assertRaisesRegex(frappe.ValidationError, "Create Reference enabled"):
+            cfg.save()
+        assert frappe.db.get_value(CONFIG, cfg.name, "enabled_operations") == original_operations
+
+        cfg.tanqr_enabled = 0
+        cfg.save()
+        cfg.reload()
+        assert not cfg.tanqr_enabled and cfg.enabled_operations == RECONCILE
+
+        cfg.enabled_operations = original_operations
+        cfg.receive_notifications = 1
+        cfg.save()
+
+
 def verify_flow():
     assert frappe.conf.allow_tests, "Run this test on a disposable site with allow_tests"
     if not frappe.db.exists("Warehouse Type", "Transit"):
@@ -1138,6 +1185,7 @@ def verify_flow():
     with patch.dict(frappe.conf, {"tcb_cms_sandbox_hosts": ["tcb.example"]}):
         first = make_configuration()
         second = make_configuration()
+        verify_tanqr_route_configuration(first)
         settings = frappe.get_single(SETTINGS)
         settings.enabled = 0
         settings.save()
