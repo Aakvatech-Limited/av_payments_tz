@@ -370,18 +370,79 @@ def verify_matching(feed, first):
     assert frappe.db.get_value(SOURCE, line, "reconciliation_result") == "Repeated voucher reference"
     wrong_direction.reload().cancel()
     frappe.db.commit()
-    with patch.object(reconciliation, "reconcile_line", side_effect=RuntimeError("fixture error")):
-        assert reconcile_open(feed.name)
-    assert frappe.db.get_value(SOURCE, line, "reconciliation_result") == "Worker error"
-    assert frappe.db.get_value(FEED, feed.name, "reconciliation_error") == "matching_worker_error"
-    reconcile_open(feed.name)
+    verify_scheduled_matching(feed, line, voucher, first)
+
+
+def verify_scheduled_matching(feed, line, voucher, first):
+    due = datetime.combine(local_now().date(), datetime.min.time()).replace(hour=10)
+    retry_at = due + timedelta(minutes=15)
+    bank_transaction = frappe.db.get_value(SOURCE, line, "bank_transaction")
+    counts = {
+        doctype: frappe.db.count(doctype, {"company": feed.company})
+        for doctype in (BANK_TRANSACTION, SOURCE, RUN, "Payment Entry", "Journal Entry", "GL Entry")
+    }
+    coverage = frappe.db.get_value(FEED, feed.name, "covered_through")
+    frappe.db.set_value(FEED, feed.name, {"match_next_at": due, "match_attempts": 0})
+    frappe.db.commit()
+
+    save_result = reconciliation.result
+
+    def fail_after_match(*args):
+        save_result(*args)
+        if args[1] == "Matched":
+            raise RuntimeError("Fixture interruption after native allocation and match evidence")
+
+    report_clock = f"{execute.__module__}.local_now"
+    with (
+        patch.object(jobs, "local_now", return_value=due),
+        patch.object(reconciliation, "result", side_effect=fail_after_match) as record,
+    ):
+        jobs.execute(feed.name, "scheduled_match")
+
+    assert [call.args[1] for call in record.call_args_list] == ["Matched", "Worker error"]
     evidence = frappe.get_doc(SOURCE, line)
+    assert evidence.reconciliation_result == "Worker error" and not evidence.voucher
+    transaction = frappe.get_doc(BANK_TRANSACTION, bank_transaction)
+    assert transaction.unallocated_amount == 110_000 and not transaction.payment_entries
+    assert not frappe.db.get_value("Journal Entry", voucher.name, "clearance_date")
+    feed.reload()
+    assert feed.reconciliation_error == "matching_worker_error"
+    assert feed.match_attempts == 1 and feed.match_next_at == retry_at
+    with patch(report_clock, return_value=due):
+        _, (summary,) = execute({"company": feed.company})
+    assert summary["exception"] == "matching_worker_error"
+    assert summary["readiness"] == "Current" and summary["outstanding"] == 1
+
+    with (
+        patch.object(jobs, "local_now", return_value=retry_at - timedelta(seconds=1)),
+        patch.object(jobs, "reconcile_open") as reconcile,
+    ):
+        jobs.execute(feed.name, "scheduled_match")
+    reconcile.assert_not_called()
+
+    with patch.object(jobs, "local_now", return_value=retry_at):
+        jobs.execute(feed.name, "scheduled_match")
+        jobs.execute(feed.name, "scheduled_match")
+
+    evidence.reload()
     assert evidence.reconciliation_result == "Matched", evidence.reconciliation_result
     assert evidence.voucher == voucher.name and evidence.matched_amount == 110_000
-    reconcile_open(feed.name)
-    transaction = frappe.get_doc(BANK_TRANSACTION, evidence.bank_transaction)
-    assert len(transaction.payment_entries) == 1 and transaction.status == "Reconciled"
+    transaction.reload()
+    assert transaction.status == "Reconciled" and transaction.unallocated_amount == 0
+    assert len(transaction.payment_entries) == 1
+    assert transaction.payment_entries[0].payment_entry == voucher.name
+    assert transaction.payment_entries[0].allocated_amount == 110_000
     assert frappe.db.get_value("Journal Entry", voucher.name, "clearance_date") == first
+    feed.reload()
+    assert not feed.reconciliation_error and not feed.match_attempts
+    assert feed.match_next_at == retry_at + timedelta(days=1)
+    assert feed.covered_through == coverage
+    assert all(
+        frappe.db.count(doctype, {"company": feed.company}) == count for doctype, count in counts.items()
+    )
+    with patch(report_clock, return_value=retry_at):
+        _, (summary,) = execute({"company": feed.company})
+    assert not summary["exception"] and summary["reconciled"] == 1 and summary["outstanding"] == 0
 
 
 def verify_roles(feed, other):
