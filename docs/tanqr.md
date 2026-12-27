@@ -22,7 +22,9 @@ If the action is missing, check source read access, Company User Permission, the
 
 On selection, the server rechecks source permissions, company, amount, status, expiry and route before rendering. No new payment reference or accounting entry is created. If a reference is cancelled or paid, discard previously printed copies; printed codes cannot be recalled.
 
-The AV Payments Workspace and Operations Dashboard show **AV TANQR Pending** and **AV TANQR by Status**. The card counts generated snapshots still awaiting provider confirmation. The chart groups snapshots generated in the last 30 days by the current transaction status, using `tanqr_generated_at` as its date basis. Both use normal AV Payment Transaction permissions and Company User Permissions; they are operational indicators, not proof of settlement.
+If the server records an authenticated payment notification or a linked reconciliation row, **Show TANQR** and the print helper stop offering the code even while the collection is **Pending**. Keep the original snapshot for audit and follow the normal reconciliation workflow to verify the payment before preparing a Payment Entry. Discard any copies already shared or printed.
+
+The AV Payments Workspace and Operations Dashboard show **AV TANQR Pending** and **AV TANQR by Status**. The card counts generated snapshots whose collection status is **Pending**, including those with evidence awaiting reconciliation. The chart groups snapshots generated in the last 30 days by the current transaction status, using `tanqr_generated_at` as its date basis. Both use normal AV Payment Transaction permissions and Company User Permissions; they are operational indicators, not proof of settlement.
 
 For an authenticated print format, use:
 

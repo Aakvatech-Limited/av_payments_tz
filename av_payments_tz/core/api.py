@@ -240,9 +240,10 @@ def existing_request(name, fingerprint):
     return {"name": doc.name, "reference": doc.reference, "status": doc.status}
 
 
-def has_payment_evidence(name):
+def has_payment_evidence(name, *, for_update=True):
     return any(
-        frappe.db.get_value(doctype, {"transaction": name}, for_update=True) for doctype in (EVENT, ITEM)
+        frappe.db.get_value(doctype, {"transaction": name}, for_update=for_update)
+        for doctype in (EVENT, ITEM)
     )
 
 
