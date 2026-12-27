@@ -27,6 +27,8 @@ Open **Songoro Morning Summary** to see the expected and covered dates, missing 
 
 If Morning Summary shows `matching_worker_error` while coverage is **Current**, the statement is already imported and an automatic match needs to be retried. Keep the existing Bank Transaction and voucher. The scheduler retries after 15 minutes while attempts remain. After the next run, check **Matching Results** and confirm that the Morning Summary exception clears. An authorized operator can use **Retry Matching** for any still-open item.
 
+If **Matching Results** shows **Voucher differs or already allocated**, check Bank Reconciliation for an existing allocation before retrying. A voucher allocated manually to another bank transaction remains with that allocation, and the Songoro row stays open for Finance review.
+
 Clear **Schedule Enabled** to pause scheduled work. Clear **Enabled** to pause both scheduled and manual processing. Use manual preview and approval for controlled backfills when the feed is enabled. Leave production scheduling off until the controlled pilot, official statement comparisons, Finance sign-off and release approval under **TCB-STMT-012** and **TCB-STMT-016** are complete.
 
 ## Verify on a disposable site

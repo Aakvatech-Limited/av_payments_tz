@@ -1,5 +1,6 @@
 """Exercise Songoro imports and native reconciliation on a disposable ERPNext site."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from threading import Event
@@ -7,6 +8,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import frappe
+from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
 
 from av_payments_tz.av_payments.report.av_songoro_morning_summary.av_songoro_morning_summary import execute
 from av_payments_tz.core import api
@@ -160,6 +162,7 @@ def verify_statement_flow():
     dashboard = frappe.get_doc("Dashboard", "AV Payment Operations")
     assert "AV Songoro Runs by Status" in {row.chart for row in dashboard.charts}
     verify_action_recovery(first, yesterday)
+    verify_manual_matching_concurrency(first, yesterday)
 
 
 def verify_action_recovery(first, yesterday):
@@ -312,7 +315,7 @@ def verify_scheduling(feed, other, yesterday):
     frappe.db.commit()
 
 
-def verify_matching(feed, first):
+def make_matching_journal(feed, first, value):
     ensure_fiscal_year(first)
     account = frappe.db.get_value("Bank Account", feed.bank_account, "account")
     cash = frappe.db.get_value(
@@ -331,41 +334,41 @@ def verify_matching(feed, first):
             account_type="Cash",
             is_group=0,
         ).name
+    voucher = api.new_document(
+        "Journal Entry",
+        company=feed.company,
+        posting_date=first,
+        voucher_type="Journal Entry",
+        cheque_no="LINE-1",
+        cheque_date=first,
+        accounts=[
+            {
+                "account": account,
+                "credit_in_account_currency": max(0, value),
+                "debit_in_account_currency": max(0, -value),
+            },
+            {
+                "account": cash,
+                "debit_in_account_currency": max(0, value),
+                "credit_in_account_currency": max(0, -value),
+            },
+        ],
+    )
+    voucher.submit()
+    frappe.db.commit()
+    return voucher
+
+
+def verify_matching(feed, first):
     line = frappe.db.get_value(SOURCE, {"feed": feed.name}, "name")
     reconcile_open(feed.name)
     assert frappe.db.get_value(SOURCE, line, "reconciliation_result") == "No exact voucher"
-
-    def journal(value):
-        voucher = api.new_document(
-            "Journal Entry",
-            company=feed.company,
-            posting_date=first,
-            voucher_type="Journal Entry",
-            cheque_no="LINE-1",
-            cheque_date=first,
-            accounts=[
-                {
-                    "account": account,
-                    "credit_in_account_currency": max(0, value),
-                    "debit_in_account_currency": max(0, -value),
-                },
-                {
-                    "account": cash,
-                    "debit_in_account_currency": max(0, value),
-                    "credit_in_account_currency": max(0, -value),
-                },
-            ],
-        )
-        voucher.submit()
-        frappe.db.commit()
-        return voucher
-
-    wrong_direction = journal(-110_000)
+    wrong_direction = make_matching_journal(feed, first, -110_000)
     reconcile_open(feed.name)
     assert (
         frappe.db.get_value(SOURCE, line, "reconciliation_result") == "Voucher differs or already allocated"
     )
-    voucher = journal(110_000)
+    voucher = make_matching_journal(feed, first, 110_000)
     reconcile_open(feed.name)
     assert frappe.db.get_value(SOURCE, line, "reconciliation_result") == "Repeated voucher reference"
     wrong_direction.reload().cancel()
@@ -443,6 +446,85 @@ def verify_scheduled_matching(feed, line, voucher, first):
     with patch(report_clock, return_value=retry_at):
         _, (summary,) = execute({"company": feed.company})
     assert not summary["exception"] and summary["reconciled"] == 1 and summary["outstanding"] == 0
+
+
+def verify_manual_matching_concurrency(first, yesterday):
+    """A native allocation in progress takes precedence over the scheduled candidate."""
+    feed = make_feed(first)
+    feed.schedule_enabled = 1
+    feed.save()
+    run = preview(feed, first, yesterday)
+    assert importer.import_run(feed, run.name, "Administrator").imported_rows == 1
+    evidence = frappe.get_doc(SOURCE, {"feed": feed.name})
+    voucher = make_matching_journal(feed, first, 110_000)
+    manual_row = api.new_document(
+        BANK_TRANSACTION,
+        company=feed.company,
+        bank_account=feed.bank_account,
+        currency=feed.currency,
+        date=first,
+        withdrawal=110_000,
+        reference_number="MANUAL-FIXTURE",
+    )
+    manual_row.submit()
+    due = local_now()
+    frappe.db.set_value(FEED, feed.name, "match_next_at", due)
+    frappe.db.commit()
+
+    counts = {
+        doctype: frappe.db.count(doctype, {"company": feed.company})
+        for doctype in (BANK_TRANSACTION, "Payment Entry", "Journal Entry", "GL Entry")
+    }
+    site, sites_path = frappe.local.site, frappe.local.sites_path
+    reached_candidate = Event()
+    match_line = reconciliation.reconcile_line
+
+    def track_candidate(active_feed, line):
+        if line.name == evidence.name:
+            reached_candidate.set()
+        return match_line(active_feed, line)
+
+    def run_scheduled_match():
+        frappe.init(site=site, sites_path=sites_path)
+        try:
+            frappe.connect()
+            frappe.set_user("Administrator")
+            jobs.execute(feed.name, "scheduled_match")
+        finally:
+            frappe.destroy()
+
+    with (
+        patch.object(jobs, "local_now", return_value=due),
+        patch.object(reconciliation, "reconcile_line", side_effect=track_candidate),
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        allocation = reconcile_vouchers(
+            manual_row.name,
+            json.dumps([{"payment_doctype": "Journal Entry", "payment_name": voucher.name}]),
+        )
+        assert allocation.status == "Reconciled"
+        scheduled = pool.submit(run_scheduled_match)
+        try:
+            assert reached_candidate.wait(10), "Scheduled matching did not reach the imported line"
+            assert not scheduled.done(), "Scheduled matching finished before the native allocation committed"
+        finally:
+            frappe.db.commit()
+        scheduled.result(timeout=20)
+
+    manual_row.reload()
+    assert manual_row.status == "Reconciled" and manual_row.unallocated_amount == 0
+    assert len(manual_row.payment_entries) == 1
+    assert manual_row.payment_entries[0].payment_entry == voucher.name
+    assert manual_row.payment_entries[0].allocated_amount == 110_000
+    evidence.reload()
+    assert evidence.reconciliation_result == "Voucher differs or already allocated"
+    assert not evidence.voucher
+    imported = frappe.get_doc(BANK_TRANSACTION, evidence.bank_transaction)
+    assert imported.unallocated_amount == 110_000 and not imported.payment_entries
+    assert not frappe.db.get_value(FEED, feed.name, "reconciliation_error")
+    assert all(
+        frappe.db.count(doctype, {"company": feed.company}) == count for doctype, count in counts.items()
+    )
 
 
 def verify_roles(feed, other):
