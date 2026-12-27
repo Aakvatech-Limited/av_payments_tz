@@ -3,7 +3,7 @@ import re
 import frappe
 
 from av_payments_tz.core.access import require_company
-from av_payments_tz.core.contracts import CREATE, WORKER_OPERATIONS, ProviderError, money
+from av_payments_tz.core.contracts import CREATE, TANQR, WORKER_OPERATIONS, Adapter, ProviderError, money
 from av_payments_tz.core.lifecycle import key
 from av_payments_tz.core.registry import ADAPTERS, PROVIDER_CATALOG, adapter_for, configured_operations
 
@@ -45,6 +45,24 @@ def validate_provider(doc):
 
 def validate_configuration(doc):
     require_company(doc.company)
+    operations = configured_operations(doc)
+    if doc.get("tanqr_enabled"):
+        candidate = ADAPTERS.get(doc.provider)
+        if (
+            not candidate
+            or TANQR not in candidate.capabilities
+            or candidate.tanqr_instructions is Adapter.tanqr_instructions
+        ):
+            frappe.throw("This provider has no verified TANQR acquiring capability.")
+        if doc.currency != "TZS" or CREATE not in operations:
+            frappe.throw("TANQR requires a TZS route with Create Reference enabled.")
+        from av_payments_tz.core.tanqr.profile import configured_merchant
+
+        try:
+            configured_merchant(doc)
+        except ProviderError as error:
+            frappe.throw(f"Invalid TANQR configuration ({error.code}).")
+
     channels = (doc.payment_channels or "").splitlines()
     if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", channel) for channel in channels):
         frappe.throw("Use lowercase channel codes, one per line.")
@@ -111,17 +129,6 @@ def validate_configuration(doc):
                     "Create a new configuration to change the identity or ledger mapping of a used route."
                 )
 
-    if doc.get("tanqr_enabled"):
-        candidate = ADAPTERS.get(doc.provider)
-        if not candidate or "Generate TANQR" not in candidate.capabilities:
-            frappe.throw("This provider has no verified TANQR acquiring capability.")
-        from av_payments_tz.core.tanqr.profile import configured_merchant
-
-        try:
-            configured_merchant(doc)
-        except ProviderError as error:
-            frappe.throw(f"Invalid TANQR configuration ({error.code}).")
-    operations = configured_operations(doc)
     if doc.provider == "azampay":
         if doc.enabled or doc.receive_notifications:
             frappe.throw("AzamPay is available for merchant onboarding only.")
