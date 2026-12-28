@@ -479,6 +479,8 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 **TCB-STMT-05 scheduled matching recovery (TCB-STMT-014 and TCB-STMT-015):** The disposable v16 fixture exercises the scheduled matching worker after ERPNext writes a voucher allocation. It checks rollback of the allocation, clearance date and match evidence, the 15-minute retry window, a single allocation on recovery and the exception clearing in Morning Summary. The statement coverage and accounting record counts are checked across both attempts. Installed results are tracked on the implementation PR. Concurrent manual reconciliation, the Finance walkthrough, official statement comparison and TCB-STMT-016 remain open.
 
+**TCB-STMT-05 native reconciliation concurrency (TCB-STMT-014):** The disposable fixture holds a native ERPNext allocation open while scheduled Songoro matching reaches a different bank transaction that would use the same voucher. It checks for one allocation, an unreconciled Songoro row with a voucher exception, and stable voucher and ledger counts. Installed verification is tracked on the implementation PR. Keep bank-pilot data comparison, the Finance walkthrough and TCB-STMT-016 open.
+
 **Exit:** Each account runs on its configured schedule. For accounts scheduled before the agreed morning cutoff, validated statement lines are imported, eligible existing vouchers are reconciled, and the remaining Bank Transactions are open for Finance. If the bank feed or job is delayed, Finance can see the affected dates and the current state. Repeat runs do not create duplicate transactions or allocations.
 
 ### Scope and repository alignment
