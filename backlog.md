@@ -481,6 +481,8 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 **TCB-STMT-05 native reconciliation concurrency (TCB-STMT-014):** The disposable fixture holds a native ERPNext allocation open while scheduled Songoro matching reaches a different bank transaction that would use the same voucher. It checks for one allocation, an unreconciled Songoro row with a voucher exception, and stable voucher and ledger counts. Installed verification is tracked on the implementation PR. Keep bank-pilot data comparison, the Finance walkthrough and TCB-STMT-016 open.
 
+**TCB-STMT-05 missed-window catch-up (TCB-STMT-013):** A disposable fixture skips six daily slots, then runs the dispatcher and scheduled worker across three bounded windows with a one-day overlap. It checks contiguous coverage, duplicate suppression, the five-minute catch-up cadence, and return to the regular schedule after a confirmed empty range. Installed results are tracked on the implementation PR. The bank pilot, official statement comparisons and TCB-STMT-016 stay open.
+
 **Exit:** Each account runs on its configured schedule. For accounts scheduled before the agreed morning cutoff, validated statement lines are imported, eligible existing vouchers are reconciled, and the remaining Bank Transactions are open for Finance. If the bank feed or job is delayed, Finance can see the affected dates and the current state. Repeat runs do not create duplicate transactions or allocations.
 
 ### Scope and repository alignment

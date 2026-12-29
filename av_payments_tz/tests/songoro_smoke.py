@@ -163,6 +163,7 @@ def verify_statement_flow():
     assert "AV Songoro Runs by Status" in {row.chart for row in dashboard.charts}
     verify_action_recovery(first, yesterday)
     verify_manual_matching_concurrency(first, yesterday)
+    verify_missed_schedule_catchup(yesterday)
 
 
 def verify_action_recovery(first, yesterday):
@@ -313,6 +314,81 @@ def verify_scheduling(feed, other, yesterday):
         feed.save()
     assert feed.next_scheduled_at == slot + timedelta(minutes=30)
     frappe.db.commit()
+
+
+def verify_missed_schedule_catchup(yesterday):
+    """A dispatcher outage catches up from contiguous coverage in bounded windows."""
+    start = yesterday - timedelta(days=6)
+    feed = make_feed(start)
+    first_due = datetime.combine(start + timedelta(days=1), datetime.min.time()).replace(hour=6)
+    with patch(
+        "av_payments_tz.providers.tcb_songoro.settings.local_now",
+        return_value=first_due - timedelta(hours=1),
+    ):
+        feed.schedule_enabled = 1
+        feed.automatic_matching = 0
+        feed.max_window_days = 3
+        feed.overlap_days = 1
+        feed.save()
+    assert feed.next_scheduled_at == first_due and not feed.covered_through
+    counts = {
+        doctype: frappe.db.count(doctype, {"company": feed.company})
+        for doctype in ("Payment Entry", "Journal Entry", "GL Entry")
+    }
+
+    replay_date = start + timedelta(days=2)
+    windows = (
+        (start, replay_date),
+        (replay_date, start + timedelta(days=4)),
+        (start + timedelta(days=4), yesterday),
+    )
+    first_tick = datetime.combine(yesterday + timedelta(days=1), datetime.min.time()).replace(hour=7)
+    for index, (window_start, window_end) in enumerate(windows):
+        now = first_tick + timedelta(minutes=5 * index)
+        payload = statement(str(window_start), str(window_end), lines=index < 2)
+        if index < 2:
+            payload["transactions"][0].update(
+                valueDate=f"{replay_date} 10:15:00",
+                transactionDate=f"{replay_date} 10:15:00",
+            )
+        else:
+            payload.update(openingBalance=4_890_000, closingBalance=4_890_000)
+
+        client = fixture_client(payload)
+        with (
+            patch.object(jobs, "local_now", return_value=now),
+            patch.object(importer, "local_now", return_value=now),
+            patch.object(importer, "client_for", return_value=client),
+            patch.object(jobs, "queue") as enqueue,
+        ):
+            jobs.dispatch()
+            actions = [call.args[1] for call in enqueue.call_args_list if call.args[0].name == feed.name]
+            assert actions == ["scheduled"]
+            jobs.execute(feed.name, actions[0])
+
+        client.get_statement.assert_called_once()
+        assert client.get_statement.call_args.args[:2] == (window_start, window_end)
+        run = frappe.get_doc(RUN, {"feed": feed.name, "start_date": window_start, "end_date": window_end})
+        assert run.source == "Scheduled" and run.status == "Imported"
+        assert run.imported_rows == int(index == 0) and run.duplicate_rows == int(index == 1)
+        feed.reload()
+        assert feed.covered_through == window_end and feed.last_fetch_at
+        assert bank_count(feed) == frappe.db.count(SOURCE, {"feed": feed.name}) == 1
+        if window_end < yesterday:
+            assert feed.schedule_state == "Due"
+            assert feed.next_scheduled_at == now + timedelta(minutes=5)
+
+    assert not feed.last_error and feed.schedule_state == "Current"
+    assert feed.next_scheduled_at == first_tick.replace(hour=6) + timedelta(days=1)
+    with (
+        patch.object(jobs, "local_now", return_value=now + timedelta(minutes=5)),
+        patch.object(jobs, "queue") as enqueue,
+    ):
+        jobs.dispatch()
+    assert all(call.args[0].name != feed.name for call in enqueue.call_args_list)
+    assert all(
+        frappe.db.count(doctype, {"company": feed.company}) == count for doctype, count in counts.items()
+    )
 
 
 def make_matching_journal(feed, first, value):
