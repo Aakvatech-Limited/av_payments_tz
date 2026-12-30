@@ -6,7 +6,12 @@ import frappe
 from frappe.utils import getdate, now_datetime
 
 from av_payments_tz.core.contracts import ProviderError
-from av_payments_tz.providers.tcb_songoro.importer import amount
+from av_payments_tz.providers.tcb_songoro.importer import (
+    ROW_FIELDS,
+    amount,
+    matching_transaction,
+    row_fingerprint,
+)
 from av_payments_tz.providers.tcb_songoro.settings import (
     BANK_TRANSACTION,
     FEED,
@@ -102,6 +107,29 @@ def result(line, status, voucher=None, value=None):
     frappe.db.set_value(SOURCE, line.name, details)
 
 
+def matches_imported_row(feed, line, transaction):
+    rows = frappe.db.get_values(
+        "AV Songoro Statement Row",
+        {
+            "parent": line.run,
+            "parenttype": "AV Songoro Statement Run",
+            "parentfield": "lines",
+            "source_key": line.source_key,
+            "bank_transaction": line.bank_transaction,
+            "result": "Imported",
+        },
+        list(ROW_FIELDS),
+        as_dict=True,
+        limit=2,
+        for_update=True,
+    )
+    return (
+        len(rows) == 1
+        and row_fingerprint(rows[0]) == line.fingerprint
+        and matching_transaction(transaction, feed, rows[0], exact_reference=True)
+    )
+
+
 def reconcile_line(feed, line):
     from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
 
@@ -117,6 +145,8 @@ def reconcile_line(feed, line):
         return result(line, "Partial allocation")
     if line.voucher:
         return result(line, "Previously matched; manual review")
+    if not matches_imported_row(feed, line, txn):
+        return result(line, "Imported statement evidence differs")
 
     repeated = frappe.db.get_values(
         BANK_TRANSACTION,
