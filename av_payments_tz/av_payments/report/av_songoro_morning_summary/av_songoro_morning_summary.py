@@ -23,6 +23,7 @@ def execute(filters=None):
             limit_page_length=1,
         )
         current = latest[0] if latest else frappe._dict()
+        statement_exception = feed.last_error or current.error_code
         gap = (
             (
                 expected
@@ -56,7 +57,9 @@ def execute(filters=None):
                 "missing_transactions": missing,
                 "latest_run": current.name,
                 "latest_status": current.status,
-                "exception": feed.last_error or current.error_code or feed.reconciliation_error,
+                "exception": statement_exception or feed.reconciliation_error,
+                "statement_exception": statement_exception,
+                "reconciliation_exception": feed.reconciliation_error,
                 "banking": "Bank Reconciliation",
             }
         )
@@ -84,7 +87,8 @@ def execute(filters=None):
         column("missing_transactions", "Int"),
         column("latest_run", "Link", RUN),
         column("latest_status"),
-        column("exception", width=240),
+        column("statement_exception", width=240),
+        column("reconciliation_exception", width=240),
         column("next_scheduled_at", "Datetime"),
         column("last_fetch_at", "Datetime"),
         column("banking", width=190),
