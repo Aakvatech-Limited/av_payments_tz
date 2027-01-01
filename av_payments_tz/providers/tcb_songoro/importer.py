@@ -19,6 +19,7 @@ from av_payments_tz.providers.tcb_songoro.settings import (
 )
 
 ROW_FIELDS = ("reference", "booked_at", "valued_at", "direction", "amount", "running_balance", "narration")
+STALE_HISTORICAL_REVIEW = "reviewed_transaction_no_longer_eligible"
 TRANSACTION_FIELDS = (
     "name",
     "date",
@@ -243,7 +244,7 @@ def reconcile_identity(run, row, *, lock):
             and not frappe.db.get_value(SOURCE, {"bank_transaction": selected}, "name", for_update=lock)
         ):
             return "Link existing", selected, None
-        return "Conflict", selected, "reviewed_transaction_no_longer_eligible"
+        return "Conflict", selected, STALE_HISTORICAL_REVIEW
     if candidates:
         return (
             "Historical review",

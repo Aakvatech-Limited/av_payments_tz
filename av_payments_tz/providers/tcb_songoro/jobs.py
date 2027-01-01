@@ -6,6 +6,7 @@ from frappe.utils import get_datetime, get_time, getdate, now_datetime
 from av_payments_tz.core.access import ADMIN, OPERATOR
 from av_payments_tz.core.contracts import ProviderError
 from av_payments_tz.providers.tcb_songoro.importer import (
+    STALE_HISTORICAL_REVIEW,
     fetch_preview,
     import_run,
     inspect_preview,
@@ -119,7 +120,10 @@ def review_existing(run, reference, bank_transaction):
             txn = transaction_for(bank_transaction, lock=True)
             if (
                 not row
-                or row.result not in {"Historical review", "Link existing"}
+                or (
+                    row.result not in {"Historical review", "Link existing"}
+                    and row.reason != STALE_HISTORICAL_REVIEW
+                )
                 or not txn
                 or not matching_transaction(txn, run, row)
             ):

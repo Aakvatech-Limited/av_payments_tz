@@ -42,11 +42,13 @@ frappe.ui.form.on("AV Songoro Statement Run", {
 				});
 			});
 		}
-		if (["Review", "Validated"].includes(frm.doc.status) &&
-			frm.doc.lines.some((line) => ["Historical review", "Link existing"].includes(line.result))) {
+		const historical_rows = frm.doc.lines.filter((line) =>
+			["Historical review", "Link existing"].includes(line.result) ||
+			line.reason === "reviewed_transaction_no_longer_eligible"
+		);
+		if (["Review", "Validated"].includes(frm.doc.status) && historical_rows.length) {
 			frm.add_custom_button(__("Review Historical Match"), () => {
-				const references = frm.doc.lines.filter((line) =>
-					["Historical review", "Link existing"].includes(line.result)).map((line) => line.reference);
+				const references = historical_rows.map((line) => line.reference);
 				frappe.prompt([
 					{ fieldname: "reference", label: __("Bank Reference"), fieldtype: "Select",
 						options: references, reqd: 1 },
