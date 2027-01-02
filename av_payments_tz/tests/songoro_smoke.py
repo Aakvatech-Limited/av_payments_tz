@@ -449,7 +449,35 @@ def verify_matching(feed, first):
     assert frappe.db.get_value(SOURCE, line, "reconciliation_result") == "Repeated voucher reference"
     wrong_direction.reload().cancel()
     frappe.db.commit()
+    verify_changed_import_evidence(feed, line, voucher, first)
     verify_scheduled_matching(feed, line, voucher, first)
+
+
+def verify_changed_import_evidence(feed, line, voucher, first):
+    bank_transaction = frappe.db.get_value(SOURCE, line, "bank_transaction")
+    original = {"date": first, "deposit": 0, "withdrawal": 110_000, "unallocated_amount": 110_000}
+    due = datetime.combine(local_now().date(), datetime.min.time()).replace(hour=9)
+    changes = (
+        {"date": first + timedelta(days=1)},  # Still inside the voucher date tolerance.
+        {"withdrawal": 120_000, "unallocated_amount": 120_000},
+        {"deposit": 110_000, "withdrawal": 0},
+    )
+    try:
+        for changed in changes:
+            # Simulate an out-of-band change after import without changing the saved bank evidence.
+            frappe.db.set_value(BANK_TRANSACTION, bank_transaction, {**original, **changed})
+            frappe.db.set_value(FEED, feed.name, "match_next_at", due)
+            frappe.db.commit()
+            with patch.object(jobs, "local_now", return_value=due):
+                jobs.execute(feed.name, "scheduled_match")
+            evidence = frappe.get_doc(SOURCE, line)
+            assert evidence.reconciliation_result == "Imported statement evidence differs"
+            assert not evidence.voucher
+            assert not frappe.get_doc(BANK_TRANSACTION, bank_transaction).payment_entries
+            assert not frappe.db.get_value("Journal Entry", voucher.name, "clearance_date")
+    finally:
+        frappe.db.set_value(BANK_TRANSACTION, bank_transaction, original)
+        frappe.db.commit()
 
 
 def verify_scheduled_matching(feed, line, voucher, first):
