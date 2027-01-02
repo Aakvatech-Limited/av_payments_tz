@@ -460,6 +460,8 @@ The groups below describe sequencing inside the engineering PR and the follow-up
 
 **Exit:** Finance can preview a range with explainable row and balance counts. A failed validation creates no ERPNext Bank Transactions.
 
+**TCB-STMT-03 / TCB-STMT-009 historical match recovery:** Finance can reopen **Review Historical Match** on the same preview after a previously selected Bank Transaction becomes ineligible. **Approve & Import** still blocks until an eligible, submitted replacement is confirmed. The disposable fixture checks cancellation, approval rejection, reselection and import without creating a Bank Transaction, voucher or ledger entry. Six mocked Songoro Desk cases and 50 Python regression tests passed on Python 3.14.11. See the engineering PR for installed verification. Keep TCB-STMT-012 open for the Finance walkthrough and bank pilot.
+
 #### TCB-STMT-04 — Approve, import and reconcile a manual pilot
 
 - **TCB-STMT-010** Implement permission-checked **Approve & Import** for an unchanged validated run. Recheck account mapping and deduplication at import, use a database uniqueness guarantee for stable source keys and serialize imports per account as needed. Create Bank Transactions through supported ERPNext APIs. Preserve source links and make interruption and retry safe.

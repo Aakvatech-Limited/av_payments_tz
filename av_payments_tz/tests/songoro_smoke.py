@@ -148,6 +148,7 @@ def verify_statement_flow():
     assert frappe.db.exists(SOURCE, {"bank_transaction": legacy.name})
     frappe.db.commit()
 
+    verify_historical_reselection(first, yesterday)
     verify_scheduling(feed, other, yesterday)
     verify_matching(feed, first)
     verify_roles(feed, other)
@@ -246,6 +247,60 @@ def verify_action_recovery(first, yesterday):
     (recovered,) = report(cutoff)
     assert recovered["readiness"] == "Current" and recovered["missing_days"] == 0
     assert recovered["outstanding"] == 1 and not report(cutoff, stale_only=True)
+
+
+def verify_historical_reselection(first, yesterday):
+    feed = make_feed(first)
+
+    def submitted_transaction(reference):
+        txn = api.new_document(
+            BANK_TRANSACTION,
+            company=feed.company,
+            bank_account=feed.bank_account,
+            currency=feed.currency,
+            date=first,
+            withdrawal=110_000,
+            reference_number=reference,
+        )
+        txn.submit()
+        return txn
+
+    def approve(run):
+        with patch.object(jobs, "queue") as enqueue:
+            jobs.approve_import(run.name)
+        enqueue.assert_called_once()
+        _, action = enqueue.call_args.args
+        jobs.execute(feed.name, action, **enqueue.call_args.kwargs)
+        return run.reload()
+
+    original = submitted_transaction("ORIGINAL-MANUAL")
+    run = preview(feed, first, yesterday)
+    assert run.status == "Review" and run.lines[0].candidate == original.name
+    jobs.review_existing(run.name, "LINE-1", original.name)
+    assert run.reload().status == "Validated"
+
+    original.cancel()
+    replacement = submitted_transaction("REPLACEMENT-MANUAL")
+    counts = {
+        doctype: frappe.db.count(doctype, {"company": feed.company})
+        for doctype in (BANK_TRANSACTION, "Payment Entry", "Journal Entry", "GL Entry")
+    }
+    assert approve(run).status == "Review"
+    assert run.lines[0].reason == "reviewed_transaction_no_longer_eligible"
+    assert not frappe.db.exists(SOURCE, {"feed": feed.name})
+    assert not frappe.db.get_value(FEED, feed.name, "covered_through")
+    with TestCase().assertRaisesRegex(frappe.ValidationError, "historical_transaction_does_not_match_row"):
+        jobs.review_existing(run.name, "LINE-1", original.name)
+    frappe.db.rollback()
+
+    jobs.review_existing(run.name, "LINE-1", replacement.name)
+    assert run.reload().status == "Validated" and run.lines[0].reviewed_transaction == replacement.name
+    assert approve(run).status == "Imported" and run.imported_rows == 0
+    assert frappe.db.get_value(SOURCE, {"run": run.name}, "bank_transaction") == replacement.name
+    assert frappe.db.get_value(FEED, feed.name, "covered_through") == yesterday
+    assert all(
+        frappe.db.count(doctype, {"company": feed.company}) == count for doctype, count in counts.items()
+    )
 
 
 def verify_changed_bank_ledger(feed, run):
