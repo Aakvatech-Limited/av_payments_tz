@@ -520,6 +520,24 @@ def verify_scheduled_matching(feed, line, voucher, first):
     assert summary["exception"] == "matching_worker_error"
     assert summary["readiness"] == "Current" and summary["outstanding"] == 1
 
+    def request_preview_with_response(response):
+        with patch.object(jobs, "queue") as enqueue:
+            jobs.request_preview(feed.name, str(first), str(first))
+        enqueue.assert_called_once()
+        _, action = enqueue.call_args.args
+        with patch.object(importer, "client_for", return_value=fixture_client(response)):
+            jobs.execute(feed.name, action, **enqueue.call_args.kwargs)
+
+    response = statement(str(first), str(first))
+    request_preview_with_response({**response, "responseCode": "99"})
+    counts[RUN] += 1
+    with patch(report_clock, return_value=due):
+        columns, (summary,) = execute({"company": feed.company})
+    assert {"statement_exception", "reconciliation_exception"} <= {column["fieldname"] for column in columns}
+    assert summary["statement_exception"] == "bank_business_error"
+    assert summary["reconciliation_exception"] == "matching_worker_error"
+    assert summary["exception"] == "bank_business_error"
+
     with (
         patch.object(jobs, "local_now", return_value=retry_at - timedelta(seconds=1)),
         patch.object(jobs, "reconcile_open") as reconcile,
@@ -549,7 +567,16 @@ def verify_scheduled_matching(feed, line, voucher, first):
     )
     with patch(report_clock, return_value=retry_at):
         _, (summary,) = execute({"company": feed.company})
-    assert not summary["exception"] and summary["reconciled"] == 1 and summary["outstanding"] == 0
+    assert summary["statement_exception"] == "bank_business_error"
+    assert not summary["reconciliation_exception"]
+    assert summary["reconciled"] == 1 and summary["outstanding"] == 0
+
+    request_preview_with_response(response)
+    with patch(report_clock, return_value=retry_at):
+        _, (summary,) = execute({"company": feed.company})
+    assert summary["latest_status"] == "Validated"
+    assert not summary["statement_exception"] and not summary["reconciliation_exception"]
+    assert not summary["exception"] and summary["readiness"] == "Current"
 
 
 def verify_manual_matching_concurrency(first, yesterday):
